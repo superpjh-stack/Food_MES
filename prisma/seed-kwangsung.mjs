@@ -8,19 +8,19 @@ async function seed() {
 
   // ── 사용자 계정 ──────────────────────────────────────
   const users = [
-    { email: 'admin@mes.local',    name: '시스템관리자', password: 'admin1234!', role: 'admin',      department: '시스템' },
-    { email: 'manager@mes.local',  name: '이공장장',     password: 'mgr1234!',   role: 'manager',    department: '생산관리팀' },
-    { email: 'supervisor@mes.local', name: '박현장',     password: 'sup1234!',   role: 'supervisor', department: '생산1팀' },
-    { email: 'operator1@mes.local', name: '김작업자',    password: 'oper1234!',  role: 'operator',   department: '생산1팀', shift: '1st' },
-    { email: 'operator2@mes.local', name: '박작업자',    password: 'oper1234!',  role: 'operator',   department: '생산2팀', shift: '2nd' },
-    { email: 'qc1@mes.local',      name: '이품질',       password: 'qc1234!',    role: 'qc',         department: '품질팀' },
-    { email: 'qc2@mes.local',      name: '최검사',       password: 'qc1234!',    role: 'qc',         department: '품질팀' },
+    { email: 'admin@mes.local',      name: '시스템관리자', password: 'admin1234', role: 'admin',      department: '시스템' },
+    { email: 'manager@mes.local',    name: '이공장장',     password: 'mgr1234',   role: 'manager',    department: '생산관리팀' },
+    { email: 'supervisor@mes.local', name: '박현장',       password: 'sup1234',   role: 'supervisor', department: '생산1팀' },
+    { email: 'operator1@mes.local',  name: '김작업자',     password: 'oper1234',  role: 'operator',   department: '생산1팀', shift: '1st' },
+    { email: 'operator2@mes.local',  name: '박작업자',     password: 'oper1234',  role: 'operator',   department: '생산2팀', shift: '2nd' },
+    { email: 'qc1@mes.local',        name: '이품질',       password: 'qc1234',    role: 'qc',         department: '품질팀' },
+    { email: 'qc2@mes.local',        name: '최검사',       password: 'qc1234',    role: 'qc',         department: '품질팀' },
   ];
   for (const u of users) {
     const hash = await bcrypt.hash(u.password, 12);
     await prisma.user.upsert({
       where: { email: u.email },
-      update: {},
+      update: { passwordHash: hash },
       create: { email: u.email, name: u.name, passwordHash: hash, role: u.role, department: u.department, shift: u.shift ?? null },
     });
   }

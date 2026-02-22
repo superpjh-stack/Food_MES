@@ -1,18 +1,51 @@
 /**
- * seed-full.mjs — 니즈푸드 전 메뉴 데모 데이터 (식품 도메인 포함)
+ * seed-full.mjs — 니즈푸드 전 메뉴 데모 데이터 (식품 도메인 전용)
  * 실행: node prisma/seed-full.mjs
+ *
+ * ※ 기존 트랜잭션 데이터 전체 삭제 후 새 데이터 10개씩 입력
+ * ※ 마스터 데이터(users/customers/products/equipment/materials/processes)는 유지
  */
 import { PrismaClient } from '@prisma/client';
 const prisma = new PrismaClient();
-
-// ── 날짜 헬퍼 ──────────────────────────────────────────────────────────────
 const d = (s) => new Date(s);
-const today = '2026-02-21';
+
+// ── 기존 트랜잭션 데이터 전체 삭제 ──────────────────────────────────────────
+async function clearAll() {
+  console.log('🗑️  기존 데이터 삭제 중...');
+  // FK 역순으로 삭제
+  await prisma.recipeIngredient.deleteMany();
+  await prisma.recipe.deleteMany();
+  await prisma.ccpMonitoring.deleteMany();
+  await prisma.haccpPlan.deleteMany();
+  await prisma.hygieneCheck.deleteMany();
+  await prisma.foreignBodyReport.deleteMany();
+  await prisma.allergenCode.deleteMany();
+  await prisma.commonCode.deleteMany();
+  await prisma.interfaceDevice.deleteMany();
+  await prisma.systemLog.deleteMany();
+  await prisma.lotTraceability.deleteMany();
+  await prisma.inventoryMovement.deleteMany();
+  await prisma.inventory.deleteMany();
+  await prisma.shipment.deleteMany();
+  await prisma.nonconformanceReport.deleteMany();
+  await prisma.defectLog.deleteMany();
+  await prisma.spcMeasurement.deleteMany();
+  await prisma.inspectionRecord.deleteMany();
+  await prisma.productionLog.deleteMany();
+  await prisma.maintenanceRecord.deleteMany();
+  await prisma.equipmentLog.deleteMany();
+  await prisma.contractDocument.deleteMany();
+  await prisma.customerRequirement.deleteMany();
+  await prisma.salesOrder.deleteMany();
+  await prisma.workOrder.deleteMany();
+  console.log('✅ 기존 데이터 삭제 완료\n');
+}
 
 async function main() {
-  console.log('🌱 니즈푸드 전 메뉴 데모 데이터 입력 시작...\n');
+  await clearAll();
+  console.log('🌱 니즈푸드 데모 데이터 입력 시작...\n');
 
-  // ── 기존 레퍼런스 로드 ──────────────────────────────────────────────────
+  // ── 마스터 데이터 로드 ──────────────────────────────────────────────────────
   const admin     = await prisma.user.findUnique({ where: { email: 'admin@mes.local' } });
   const manager   = await prisma.user.findUnique({ where: { email: 'manager@mes.local' } });
   const operator1 = await prisma.user.findUnique({ where: { email: 'operator1@mes.local' } });
@@ -24,965 +57,626 @@ async function main() {
     throw new Error('기본 사용자가 없습니다. 먼저 seed-kwangsung.mjs 를 실행하세요.');
   }
 
-  // ── 1. 고객사 추가 (5 → 10개) ──────────────────────────────────────────
-  const newCustomers = [
-    { code: 'HDT', name: '현대트랜시스(주)',     contact: '구매1팀',  otdTarget: 97 },
-    { code: 'MBK', name: '만도(주)',             contact: '협력구매팀', otdTarget: 96 },
-    { code: 'HMO', name: '현대모비스(주)',       contact: '구매2팀',  otdTarget: 98 },
-    { code: 'WIA', name: 'WIA(주)',              contact: '구매팀',   otdTarget: 95 },
-    { code: 'SLA', name: '쌍용자동차부품(주)',   contact: '구매팀',   otdTarget: 94 },
-  ];
-  for (const c of newCustomers) {
-    await prisma.customer.upsert({ where: { code: c.code }, update: {}, create: c });
-  }
-  console.log(`✅ 고객사 추가 ${newCustomers.length}개 (총 10개)`);
-
-  // 고객사 맵 로드
   const allCustomers = await prisma.customer.findMany();
-  const custMap = Object.fromEntries(allCustomers.map(c => [c.code, c]));
-
-  // ── 2. 원자재 추가 (7 → 10개) ──────────────────────────────────────────
-  const newMaterials = [
-    { code: 'MAT-008', name: 'SPFC 고강도 강판 t2.3', unit: 'KG', spec: 'SPFC590 t2.3 x 1000W', safetyStock: 2000 },
-    { code: 'MAT-009', name: '방청 프라이머 (회색)',   unit: 'L',  spec: '수용성 방청도료',       safetyStock: 200  },
-    { code: 'MAT-010', name: '케이블 와이어 ø2.0',    unit: 'M',  spec: 'SWM-B ø2.0mm Roll',   safetyStock: 5000 },
-  ];
-  for (const m of newMaterials) {
-    await prisma.material.upsert({ where: { code: m.code }, update: {}, create: m });
-  }
-  console.log(`✅ 원자재 추가 ${newMaterials.length}개 (총 10개)`);
-
-  // 원자재 맵 로드
-  const allMaterials = await prisma.material.findMany();
-  const matMap = Object.fromEntries(allMaterials.map(m => [m.code, m]));
-
-  // 제품·설비·공정 맵 로드
   const allProducts  = await prisma.product.findMany();
   const allEquip     = await prisma.equipment.findMany();
+  const allMaterials = await prisma.material.findMany();
   const allProcesses = await prisma.process.findMany({ include: { product: true, equipment: true } });
-  const prodMap  = Object.fromEntries(allProducts.map(p => [p.code, p]));
-  const equipMap = Object.fromEntries(allEquip.map(e => [e.code, e]));
 
-  // ── 3. 공통코드 (10개) ─────────────────────────────────────────────────
+  const cust  = Object.fromEntries(allCustomers.map(c => [c.code, c]));
+  const prod  = Object.fromEntries(allProducts.map(p => [p.code, p]));
+  const equip = Object.fromEntries(allEquip.map(e => [e.code, e]));
+  const mat   = Object.fromEntries(allMaterials.map(m => [m.code, m]));
+  const proc  = Object.fromEntries(allProcesses.map(p => [p.code, p]));
+
+  // ── 1. 공통코드 (10개) ────────────────────────────────────────────────────
   const commonCodes = [
-    { groupCode: 'UNIT', groupName: '단위',         code: 'EA',    codeName: '개',         sortOrder: 1 },
-    { groupCode: 'UNIT', groupName: '단위',         code: 'KG',    codeName: '킬로그램',   sortOrder: 2 },
-    { groupCode: 'UNIT', groupName: '단위',         code: 'L',     codeName: '리터',       sortOrder: 3 },
-    { groupCode: 'UNIT', groupName: '단위',         code: 'M',     codeName: '미터',       sortOrder: 4 },
-    { groupCode: 'UNIT', groupName: '단위',         code: 'SET',   codeName: '세트',       sortOrder: 5 },
-    { groupCode: 'MAT_TYPE', groupName: '원자재유형', code: 'STEEL', codeName: '강판류',     sortOrder: 1 },
-    { groupCode: 'MAT_TYPE', groupName: '원자재유형', code: 'WIRE',  codeName: '와이어류',   sortOrder: 2 },
-    { groupCode: 'MAT_TYPE', groupName: '원자재유형', code: 'COAT',  codeName: '도료류',     sortOrder: 3 },
-    { groupCode: 'SHIFT',    groupName: '교대구분',   code: '1ST',   codeName: '1교대(주간)', sortOrder: 1 },
-    { groupCode: 'SHIFT',    groupName: '교대구분',   code: '2ND',   codeName: '2교대(야간)', sortOrder: 2 },
+    { groupCode: 'UNIT',     groupName: '단위',       code: 'KG',   codeName: '킬로그램', sortOrder: 1 },
+    { groupCode: 'UNIT',     groupName: '단위',       code: 'L',    codeName: '리터',     sortOrder: 2 },
+    { groupCode: 'UNIT',     groupName: '단위',       code: 'EA',   codeName: '개',       sortOrder: 3 },
+    { groupCode: 'UNIT',     groupName: '단위',       code: 'BOX',  codeName: '박스',     sortOrder: 4 },
+    { groupCode: 'MAT_TYPE', groupName: '원료유형',   code: 'RAW',  codeName: '주원료',   sortOrder: 1 },
+    { groupCode: 'MAT_TYPE', groupName: '원료유형',   code: 'SUB',  codeName: '부재료',   sortOrder: 2 },
+    { groupCode: 'MAT_TYPE', groupName: '원료유형',   code: 'PKG',  codeName: '포장재',   sortOrder: 3 },
+    { groupCode: 'SHIFT',    groupName: '교대구분',   code: '1ST',  codeName: '1교대(주간)', sortOrder: 1 },
+    { groupCode: 'SHIFT',    groupName: '교대구분',   code: '2ND',  codeName: '2교대(야간)', sortOrder: 2 },
+    { groupCode: 'PROD_CAT', groupName: '제품분류',   code: 'SAUCE',codeName: '소스/장류', sortOrder: 1 },
   ];
   for (const c of commonCodes) {
-    await prisma.commonCode.upsert({
-      where: { groupCode_code: { groupCode: c.groupCode, code: c.code } },
-      update: {},
-      create: c,
-    });
+    await prisma.commonCode.create({ data: c });
   }
   console.log(`✅ 공통코드 ${commonCodes.length}개`);
 
-  // ── 4. 인터페이스 장치 (10개) ──────────────────────────────────────────
+  // ── 2. 인터페이스 장치 (10개) ─────────────────────────────────────────────
   const ifaces = [
-    { name: 'A라인 바코드 리더 #1',    devType: 'barcode_reader', protocol: 'serial', host: null,            port: null, description: 'Transfer Press A-1 투입부 바코드' },
-    { name: 'A라인 바코드 리더 #2',    devType: 'barcode_reader', protocol: 'serial', host: null,            port: null, description: 'Transfer Press A-2 투입부 바코드' },
-    { name: 'B라인 PLC (TRF-003)',     devType: 'plc',            protocol: 'modbus', host: '192.168.1.10',  port: 502,  description: 'Shuttle Robot Line PLC' },
-    { name: 'D라인 용접 PLC',          devType: 'plc',            protocol: 'modbus', host: '192.168.1.20',  port: 502,  description: 'Spot/CO2 용접 라인 PLC' },
-    { name: 'F라인 조립 PLC',          devType: 'plc',            protocol: 'opc_ua', host: '192.168.1.30',  port: 4840, description: '파킹브레이크 조립 OPC-UA' },
-    { name: '전착도장 라인 PLC',        devType: 'plc',            protocol: 'modbus', host: '192.168.1.40',  port: 502,  description: '전착도장 E라인 PLC' },
-    { name: '계중기 #1 (투입원자재)',   devType: 'scale',          protocol: 'serial', host: null,            port: null, description: '원자재 입고 계중기' },
-    { name: '계중기 #2 (완제품)',       devType: 'scale',          protocol: 'serial', host: null,            port: null, description: '완제품 출하 계중기' },
-    { name: 'RFID 리더 (출하창고)',     devType: 'rfid',           protocol: 'tcp',    host: '192.168.1.50',  port: 9000, description: '출하창고 입출고 RFID' },
-    { name: '온습도 센서 (도장라인)',   devType: 'sensor',         protocol: 'mqtt',   host: '192.168.1.100', port: 1883, description: '전착도장 환경 모니터링' },
+    { name: '배합실 바코드 리더 #1',    devType: 'barcode_reader', protocol: 'serial', host: null,            port: null, description: '배합기 MIX-001 투입 바코드' },
+    { name: '배합실 바코드 리더 #2',    devType: 'barcode_reader', protocol: 'serial', host: null,            port: null, description: '배합기 MIX-002 투입 바코드' },
+    { name: '살균기 PLC #1 (PAS-001)', devType: 'plc',            protocol: 'modbus', host: '192.168.1.10',  port: 502,  description: '플레이트 살균기 #1 PLC' },
+    { name: '살균기 PLC #2 (PAS-002)', devType: 'plc',            protocol: 'modbus', host: '192.168.1.11',  port: 502,  description: '플레이트 살균기 #2 PLC' },
+    { name: '레토르트 PLC (RTT-001)',   devType: 'plc',            protocol: 'opc_ua', host: '192.168.1.20',  port: 4840, description: '레토르트 살균기 OPC-UA' },
+    { name: '충전기 PLC #1 (FIL-001)', devType: 'plc',            protocol: 'modbus', host: '192.168.1.30',  port: 502,  description: '자동충전기 #1 PLC' },
+    { name: '금속검출기 인터페이스',    devType: 'sensor',         protocol: 'tcp',    host: '192.168.1.40',  port: 9000, description: '금속검출기 MTL-001 데이터 수집' },
+    { name: 'X-RAY 이물검출 인터페이스',devType: 'sensor',         protocol: 'tcp',    host: '192.168.1.41',  port: 9001, description: 'X-RAY 이물검출기 XRY-001' },
+    { name: '냉장창고 온습도 센서',     devType: 'sensor',         protocol: 'mqtt',   host: '192.168.1.100', port: 1883, description: '냉장창고 REF-001 환경 모니터링' },
+    { name: '출하창고 RFID 리더',       devType: 'rfid',           protocol: 'tcp',    host: '192.168.1.50',  port: 9002, description: '완제품 출하창고 RFID' },
   ];
   for (const iface of ifaces) {
-    const exists = await prisma.interfaceDevice.findFirst({ where: { name: iface.name } });
-    if (!exists) await prisma.interfaceDevice.create({ data: iface });
+    await prisma.interfaceDevice.create({ data: iface });
   }
   console.log(`✅ 인터페이스 장치 ${ifaces.length}개`);
 
-  // ── 5. 수주 (SalesOrder, 10개) ─────────────────────────────────────────
-  const soList = [
-    { soNo: 'SO-20260201-001', custCode: 'HMC', prodCode: 'BRK-001', orderedQty: 5000, dueDate: d('2026-02-28'), status: 'completed' },
-    { soNo: 'SO-20260201-002', custCode: 'HMC', prodCode: 'BRK-002', orderedQty: 5000, dueDate: d('2026-02-28'), status: 'completed' },
-    { soNo: 'SO-20260201-003', custCode: 'KIA', prodCode: 'BRK-003', orderedQty: 3000, dueDate: d('2026-03-05'), status: 'in_production' },
-    { soNo: 'SO-20260201-004', custCode: 'KIA', prodCode: 'BRK-004', orderedQty: 3000, dueDate: d('2026-03-05'), status: 'in_production' },
-    { soNo: 'SO-20260201-005', custCode: 'GMK', prodCode: 'BRK-005', orderedQty: 2000, dueDate: d('2026-03-10'), status: 'confirmed' },
-    { soNo: 'SO-20260201-006', custCode: 'HMC', prodCode: 'STR-001', orderedQty: 1000, dueDate: d('2026-03-15'), status: 'confirmed' },
-    { soNo: 'SO-20260201-007', custCode: 'KIA', prodCode: 'STR-002', orderedQty: 2000, dueDate: d('2026-03-20'), status: 'received' },
-    { soNo: 'SO-20260201-008', custCode: 'RSM', prodCode: 'FBK-001', orderedQty: 8000, dueDate: d('2026-03-25'), status: 'received' },
-    { soNo: 'SO-20260201-009', custCode: 'HMC', prodCode: 'ASY-001', orderedQty: 1500, dueDate: d('2026-03-31'), status: 'received' },
-    { soNo: 'SO-20260201-010', custCode: 'SSY', prodCode: 'ETC-001', orderedQty: 4000, dueDate: d('2026-04-05'), status: 'received' },
+  // ── 3. 알레르기 코드 (10개) ───────────────────────────────────────────────
+  const allergens = [
+    { code: 'ALG-001', name: '대두(콩)',  nameEn: 'Soybean' },
+    { code: 'ALG-002', name: '밀',        nameEn: 'Wheat' },
+    { code: 'ALG-003', name: '우유',      nameEn: 'Milk' },
+    { code: 'ALG-004', name: '계란',      nameEn: 'Egg' },
+    { code: 'ALG-005', name: '땅콩',      nameEn: 'Peanut' },
+    { code: 'ALG-006', name: '새우',      nameEn: 'Shrimp' },
+    { code: 'ALG-007', name: '게',        nameEn: 'Crab' },
+    { code: 'ALG-008', name: '돼지고기', nameEn: 'Pork' },
+    { code: 'ALG-009', name: '복숭아',   nameEn: 'Peach' },
+    { code: 'ALG-010', name: '토마토',   nameEn: 'Tomato' },
   ];
-  for (const so of soList) {
-    await prisma.salesOrder.upsert({
-      where: { soNo: so.soNo },
-      update: {},
-      create: {
-        soNo: so.soNo,
-        customerId: custMap[so.custCode].id,
-        productId:  prodMap[so.prodCode].id,
-        orderedQty: so.orderedQty,
-        dueDate:    so.dueDate,
-        status:     so.status,
+  for (const a of allergens) {
+    await prisma.allergenCode.create({ data: a });
+  }
+  console.log(`✅ 알레르기 코드 ${allergens.length}개`);
+
+  // ── 4. 수주 (SalesOrder, 10개) ────────────────────────────────────────────
+  const soData = [
+    { soNo: 'SO-20260201-001', custCode: 'EMART',    prodCode: 'SRC-001', orderedQty: 10000, dueDate: d('2026-02-28'), status: 'completed' },
+    { soNo: 'SO-20260201-002', custCode: 'EMART',    prodCode: 'SAU-001', orderedQty: 8000,  dueDate: d('2026-02-28'), status: 'completed' },
+    { soNo: 'SO-20260203-001', custCode: 'LOTTE',    prodCode: 'SRC-003', orderedQty: 6000,  dueDate: d('2026-03-05'), status: 'in_production' },
+    { soNo: 'SO-20260205-001', custCode: 'EMART',    prodCode: 'DRS-001', orderedQty: 4000,  dueDate: d('2026-03-08'), status: 'completed' },
+    { soNo: 'SO-20260208-001', custCode: 'LOTTE',    prodCode: 'SAU-002', orderedQty: 5000,  dueDate: d('2026-03-12'), status: 'in_production' },
+    { soNo: 'SO-20260210-001', custCode: 'HOMEPLUS', prodCode: 'SRC-002', orderedQty: 3000,  dueDate: d('2026-03-15'), status: 'in_production' },
+    { soNo: 'SO-20260212-001', custCode: 'COUPANG',  prodCode: 'RTE-001', orderedQty: 2000,  dueDate: d('2026-03-18'), status: 'in_production' },
+    { soNo: 'SO-20260215-001', custCode: 'COUPANG',  prodCode: 'SAU-003', orderedQty: 4000,  dueDate: d('2026-03-22'), status: 'confirmed' },
+    { soNo: 'SO-20260218-001', custCode: 'LOTTE',    prodCode: 'DRS-002', orderedQty: 3000,  dueDate: d('2026-03-28'), status: 'confirmed' },
+    { soNo: 'SO-20260220-001', custCode: 'HYUNDAI',  prodCode: 'RTE-002', orderedQty: 1500,  dueDate: d('2026-04-05'), status: 'received' },
+  ];
+  for (const so of soData) {
+    await prisma.salesOrder.create({
+      data: {
+        soNo:        so.soNo,
+        customerId:  cust[so.custCode].id,
+        productId:   prod[so.prodCode].id,
+        orderedQty:  so.orderedQty,
+        dueDate:     so.dueDate,
+        status:      so.status,
         createdById: manager.id,
       },
     });
   }
-  console.log(`✅ 수주 ${soList.length}개`);
+  console.log(`✅ 수주 ${soData.length}개`);
 
-  // ── 6. 작업지시 (WorkOrder, 10개) ──────────────────────────────────────
-  const woList = [
-    { woNo: 'WO-20260201-001', prodCode: 'BRK-001', custCode: 'HMC', plannedQty: 2500, producedQty: 2500, defectQty: 12, status: 'completed', plannedStart: d('2026-02-03 08:00'), plannedEnd: d('2026-02-05 17:00'), actualStart: d('2026-02-03 08:10'), actualEnd: d('2026-02-05 16:45'), dueDate: d('2026-02-06'), priority: 1 },
-    { woNo: 'WO-20260201-002', prodCode: 'BRK-002', custCode: 'HMC', plannedQty: 2500, producedQty: 2500, defectQty: 8,  status: 'completed', plannedStart: d('2026-02-03 08:00'), plannedEnd: d('2026-02-05 17:00'), actualStart: d('2026-02-03 08:15'), actualEnd: d('2026-02-05 17:00'), dueDate: d('2026-02-06'), priority: 1 },
-    { woNo: 'WO-20260201-003', prodCode: 'BRK-003', custCode: 'KIA', plannedQty: 1500, producedQty: 980,  defectQty: 15, status: 'in_progress', plannedStart: d('2026-02-10 08:00'), plannedEnd: d('2026-02-14 17:00'), actualStart: d('2026-02-10 08:00'), actualEnd: null, dueDate: d('2026-03-05'), priority: 2 },
-    { woNo: 'WO-20260201-004', prodCode: 'BRK-004', custCode: 'KIA', plannedQty: 1500, producedQty: 720,  defectQty: 10, status: 'in_progress', plannedStart: d('2026-02-10 08:00'), plannedEnd: d('2026-02-14 17:00'), actualStart: d('2026-02-10 08:05'), actualEnd: null, dueDate: d('2026-03-05'), priority: 2 },
-    { woNo: 'WO-20260201-005', prodCode: 'BRK-005', custCode: 'GMK', plannedQty: 1000, producedQty: 350,  defectQty: 5,  status: 'in_progress', plannedStart: d('2026-02-17 08:00'), plannedEnd: d('2026-02-19 17:00'), actualStart: d('2026-02-17 08:00'), actualEnd: null, dueDate: d('2026-03-10'), priority: 3 },
-    { woNo: 'WO-20260201-006', prodCode: 'STR-001', custCode: 'HMC', plannedQty: 500,  producedQty: 0,    defectQty: 0,  status: 'issued',      plannedStart: d('2026-02-24 08:00'), plannedEnd: d('2026-02-26 17:00'), actualStart: null, actualEnd: null, dueDate: d('2026-03-15'), priority: 3 },
-    { woNo: 'WO-20260201-007', prodCode: 'STR-002', custCode: 'KIA', plannedQty: 1000, producedQty: 0,    defectQty: 0,  status: 'issued',      plannedStart: d('2026-02-24 08:00'), plannedEnd: d('2026-02-27 17:00'), actualStart: null, actualEnd: null, dueDate: d('2026-03-20'), priority: 4 },
-    { woNo: 'WO-20260201-008', prodCode: 'FBK-001', custCode: 'RSM', plannedQty: 4000, producedQty: 0,    defectQty: 0,  status: 'draft',       plannedStart: d('2026-03-03 08:00'), plannedEnd: d('2026-03-07 17:00'), actualStart: null, actualEnd: null, dueDate: d('2026-03-25'), priority: 5 },
-    { woNo: 'WO-20260201-009', prodCode: 'ASY-001', custCode: 'HMC', plannedQty: 750,  producedQty: 0,    defectQty: 0,  status: 'draft',       plannedStart: d('2026-03-10 08:00'), plannedEnd: d('2026-03-14 17:00'), actualStart: null, actualEnd: null, dueDate: d('2026-03-31'), priority: 5 },
-    { woNo: 'WO-20260201-010', prodCode: 'ETC-001', custCode: 'SSY', plannedQty: 2000, producedQty: 0,    defectQty: 0,  status: 'draft',       plannedStart: d('2026-03-17 08:00'), plannedEnd: d('2026-03-19 17:00'), actualStart: null, actualEnd: null, dueDate: d('2026-04-05'), priority: 6 },
+  // ── 5. 작업지시 (WorkOrder, 10개) ─────────────────────────────────────────
+  const woData = [
+    { woNo: 'WO-20260201-001', prodCode: 'SRC-001', custCode: 'EMART',    qty: 5000, pQty: 5000, dQty: 18, status: 'completed',   ps: d('2026-02-03 08:00'), pe: d('2026-02-05 17:00'), as: d('2026-02-03 08:10'), ae: d('2026-02-05 16:40'), due: d('2026-02-28'), pri: 1 },
+    { woNo: 'WO-20260201-002', prodCode: 'SAU-001', custCode: 'EMART',    qty: 4000, pQty: 4000, dQty: 12, status: 'completed',   ps: d('2026-02-03 08:00'), pe: d('2026-02-04 17:00'), as: d('2026-02-03 08:15'), ae: d('2026-02-04 17:00'), due: d('2026-02-28'), pri: 1 },
+    { woNo: 'WO-20260203-001', prodCode: 'SRC-003', custCode: 'LOTTE',    qty: 3000, pQty: 3000, dQty: 8,  status: 'completed',   ps: d('2026-02-05 08:00'), pe: d('2026-02-07 17:00'), as: d('2026-02-05 08:00'), ae: d('2026-02-07 16:30'), due: d('2026-03-05'), pri: 2 },
+    { woNo: 'WO-20260205-001', prodCode: 'DRS-001', custCode: 'EMART',    qty: 2000, pQty: 2000, dQty: 6,  status: 'completed',   ps: d('2026-02-08 08:00'), pe: d('2026-02-09 17:00'), as: d('2026-02-08 08:05'), ae: d('2026-02-09 17:00'), due: d('2026-03-08'), pri: 2 },
+    { woNo: 'WO-20260208-001', prodCode: 'SAU-002', custCode: 'LOTTE',    qty: 2500, pQty: 1800, dQty: 10, status: 'in_progress', ps: d('2026-02-12 08:00'), pe: d('2026-02-14 17:00'), as: d('2026-02-12 08:00'), ae: null,                  due: d('2026-03-12'), pri: 3 },
+    { woNo: 'WO-20260210-001', prodCode: 'SRC-002', custCode: 'HOMEPLUS', qty: 1500, pQty: 900,  dQty: 5,  status: 'in_progress', ps: d('2026-02-14 08:00'), pe: d('2026-02-16 17:00'), as: d('2026-02-14 08:00'), ae: null,                  due: d('2026-03-15'), pri: 3 },
+    { woNo: 'WO-20260212-001', prodCode: 'RTE-001', custCode: 'COUPANG',  qty: 1000, pQty: 400,  dQty: 8,  status: 'in_progress', ps: d('2026-02-17 08:00'), pe: d('2026-02-20 17:00'), as: d('2026-02-17 08:00'), ae: null,                  due: d('2026-03-18'), pri: 4 },
+    { woNo: 'WO-20260215-001', prodCode: 'SAU-003', custCode: 'COUPANG',  qty: 2000, pQty: 0,    dQty: 0,  status: 'issued',      ps: d('2026-02-24 08:00'), pe: d('2026-02-25 17:00'), as: null,                  ae: null,                  due: d('2026-03-22'), pri: 4 },
+    { woNo: 'WO-20260218-001', prodCode: 'DRS-002', custCode: 'LOTTE',    qty: 1500, pQty: 0,    dQty: 0,  status: 'issued',      ps: d('2026-02-26 08:00'), pe: d('2026-02-27 17:00'), as: null,                  ae: null,                  due: d('2026-03-28'), pri: 5 },
+    { woNo: 'WO-20260220-001', prodCode: 'RTE-002', custCode: 'HYUNDAI',  qty: 750,  pQty: 0,    dQty: 0,  status: 'draft',       ps: d('2026-03-03 08:00'), pe: d('2026-03-05 17:00'), as: null,                  ae: null,                  due: d('2026-04-05'), pri: 5 },
   ];
-  for (const wo of woList) {
-    await prisma.workOrder.upsert({
-      where: { woNo: wo.woNo },
-      update: {},
-      create: {
-        woNo: wo.woNo,
-        productId:    prodMap[wo.prodCode].id,
-        customerId:   custMap[wo.custCode].id,
-        plannedQty:   wo.plannedQty,
-        producedQty:  wo.producedQty,
-        defectQty:    wo.defectQty,
-        status:       wo.status,
-        plannedStart: wo.plannedStart,
-        plannedEnd:   wo.plannedEnd,
-        actualStart:  wo.actualStart,
-        actualEnd:    wo.actualEnd,
-        dueDate:      wo.dueDate,
-        priority:     wo.priority,
-        createdById:  manager.id,
+  for (const wo of woData) {
+    await prisma.workOrder.create({
+      data: {
+        woNo: wo.woNo, productId: prod[wo.prodCode].id, customerId: cust[wo.custCode].id,
+        plannedQty: wo.qty, producedQty: wo.pQty, defectQty: wo.dQty, status: wo.status,
+        plannedStart: wo.ps, plannedEnd: wo.pe, actualStart: wo.as, actualEnd: wo.ae,
+        dueDate: wo.due, priority: wo.pri, createdById: manager.id,
       },
     });
   }
-  console.log(`✅ 작업지시 ${woList.length}개`);
+  const woMap = Object.fromEntries((await prisma.workOrder.findMany()).map(w => [w.woNo, w]));
+  console.log(`✅ 작업지시 ${woData.length}개`);
 
-  // 작업지시 맵 로드
-  const allWo = await prisma.workOrder.findMany();
-  const woMap = Object.fromEntries(allWo.map(w => [w.woNo, w]));
-
-  // 공정 맵 (productId 기준으로 첫 공정 찾기)
-  function findFirstProcess(prodCode) {
-    return allProcesses
-      .filter(p => p.product?.code === prodCode)
-      .sort((a, b) => a.seq - b.seq)[0];
-  }
-  function findProcessWithEquip(prodCode) {
-    return allProcesses
-      .filter(p => p.product?.code === prodCode && p.equipment)
-      .sort((a, b) => a.seq - b.seq)[0];
-  }
-
-  // ── 7. 생산 로그 (ProductionLog, 10개) ────────────────────────────────
-  const proc1 = findProcessWithEquip('BRK-001');
-  const proc2 = findProcessWithEquip('BRK-002');
-  const proc3 = findProcessWithEquip('BRK-003');
-  const proc4 = findProcessWithEquip('BRK-004');
-  const proc5 = findProcessWithEquip('BRK-005');
-
-  const prodLogs = [
-    { woNo: 'WO-20260201-001', proc: proc1, equip: equipMap['TRF-001'], lotNo: 'LOT-BRK001-2602031', plannedQty: 1250, goodQty: 1240, defectQty: 10, startTime: d('2026-02-03 08:10'), endTime: d('2026-02-03 17:00'), cycleTimeSec: 38 },
-    { woNo: 'WO-20260201-001', proc: proc1, equip: equipMap['TRF-001'], lotNo: 'LOT-BRK001-2602041', plannedQty: 1250, goodQty: 1248, defectQty: 2,  startTime: d('2026-02-04 08:00'), endTime: d('2026-02-04 17:00'), cycleTimeSec: 38 },
-    { woNo: 'WO-20260201-002', proc: proc2, equip: equipMap['TRF-001'], lotNo: 'LOT-BRK002-2602031', plannedQty: 1250, goodQty: 1246, defectQty: 4,  startTime: d('2026-02-03 08:15'), endTime: d('2026-02-03 17:00'), cycleTimeSec: 38 },
-    { woNo: 'WO-20260201-002', proc: proc2, equip: equipMap['TRF-001'], lotNo: 'LOT-BRK002-2602041', plannedQty: 1250, goodQty: 1246, defectQty: 4,  startTime: d('2026-02-04 08:00'), endTime: d('2026-02-04 17:00'), cycleTimeSec: 38 },
-    { woNo: 'WO-20260201-003', proc: proc3, equip: equipMap['TRF-002'], lotNo: 'LOT-BRK003-2602101', plannedQty: 500,  goodQty: 490,  defectQty: 10, startTime: d('2026-02-10 08:00'), endTime: d('2026-02-10 17:00'), cycleTimeSec: 55 },
-    { woNo: 'WO-20260201-003', proc: proc3, equip: equipMap['TRF-002'], lotNo: 'LOT-BRK003-2602111', plannedQty: 500,  goodQty: 495,  defectQty: 5,  startTime: d('2026-02-11 08:00'), endTime: d('2026-02-11 17:00'), cycleTimeSec: 55 },
-    { woNo: 'WO-20260201-004', proc: proc4, equip: equipMap['TRF-002'], lotNo: 'LOT-BRK004-2602101', plannedQty: 360,  goodQty: 356,  defectQty: 4,  startTime: d('2026-02-10 08:05'), endTime: d('2026-02-10 17:00'), cycleTimeSec: 55 },
-    { woNo: 'WO-20260201-004', proc: proc4, equip: equipMap['TRF-002'], lotNo: 'LOT-BRK004-2602111', plannedQty: 360,  goodQty: 358,  defectQty: 2,  startTime: d('2026-02-11 08:05'), endTime: d('2026-02-11 17:00'), cycleTimeSec: 55 },
-    { woNo: 'WO-20260201-005', proc: proc5, equip: equipMap['SHT-001'], lotNo: 'LOT-BRK005-2602171', plannedQty: 350,  goodQty: 345,  defectQty: 5,  startTime: d('2026-02-17 08:00'), endTime: d('2026-02-17 17:00'), cycleTimeSec: 72 },
-    { woNo: 'WO-20260201-005', proc: proc5, equip: equipMap['SHT-001'], lotNo: 'LOT-BRK005-2602181', plannedQty: 350,  goodQty: 350,  defectQty: 0,  startTime: d('2026-02-18 08:00'), endTime: d('2026-02-18 17:00'), cycleTimeSec: 72 },
-  ].filter(l => l.proc && l.equip);
-
-  const savedLogs = [];
-  for (const log of prodLogs) {
-    const exists = await prisma.productionLog.findFirst({ where: { lotNo: log.lotNo } });
-    if (!exists) {
-      const saved = await prisma.productionLog.create({
-        data: {
-          workOrderId:  woMap[log.woNo].id,
-          processId:    log.proc.id,
-          equipmentId:  log.equip.id,
-          operatorId:   operator1.id,
-          lotNo:        log.lotNo,
-          plannedQty:   log.plannedQty,
-          goodQty:      log.goodQty,
-          defectQty:    log.defectQty,
-          startTime:    log.startTime,
-          endTime:      log.endTime,
-          cycleTimeSec: log.cycleTimeSec,
-        },
-      });
-      savedLogs.push(saved);
-    } else {
-      savedLogs.push(exists);
-    }
-  }
-  console.log(`✅ 생산 로그 ${prodLogs.length}개`);
-
-  // ── 8. 불량 로그 (DefectLog, 10개) ──────────────────────────────────────
-  const defectDefs = [
-    { code: 'DF-001', name: '치수불량 (두께)',    disp: 'scrap',    cause: '금형 마모',           action: '금형 교체 예정' },
-    { code: 'DF-002', name: '치수불량 (폭)',      disp: 'rework',   cause: '소재 폭 편차',        action: '소재 입고검사 강화' },
-    { code: 'DF-003', name: '표면 스크래치',      disp: 'use_as_is',cause: '이송장치 접촉',       action: '보호패드 부착' },
-    { code: 'DF-004', name: '용접 불량 (기공)',   disp: 'rework',   cause: 'CO2 유량 부족',       action: '가스 유량 조정' },
-    { code: 'DF-005', name: '도장 벗겨짐',        disp: 'rework',   cause: '표면 이물질',         action: '전처리 세척 강화' },
-    { code: 'DF-006', name: '크랙 (성형)',        disp: 'scrap',    cause: '소재 경도 초과',      action: '입고 경도 검사 추가' },
-    { code: 'DF-007', name: '버(Burr) 불량',     disp: 'rework',   cause: '금형 클리어런스 과다', action: '클리어런스 조정' },
-    { code: 'DF-008', name: '조립 누락',          disp: 'rework',   cause: '작업자 실수',         action: 'Fool-Proof 장치 설치' },
-    { code: 'DF-009', name: '도금 불량',          disp: 'scrap',    cause: '도금액 농도 저하',    action: '도금액 교체' },
-    { code: 'DF-010', name: '용접 강도 부족',     disp: 'scrap',    cause: '용접 전류 부족',      action: '용접 조건 재설정' },
+  // ── 6. 생산 로그 (ProductionLog, 10개) ────────────────────────────────────
+  const plData = [
+    { woNo: 'WO-20260201-001', procCode: 'P-SRC001-020', equipCode: 'MIX-001', op: operator1, lotNo: 'LOT-SRC001-260203001', pQty: 2500, gQty: 2492, dQty: 8,  s: d('2026-02-03 08:10'), e: d('2026-02-03 17:00'), cyc: 42 },
+    { woNo: 'WO-20260201-001', procCode: 'P-SRC001-020', equipCode: 'MIX-001', op: operator1, lotNo: 'LOT-SRC001-260204001', pQty: 2500, gQty: 2490, dQty: 10, s: d('2026-02-04 08:00'), e: d('2026-02-04 17:00'), cyc: 42 },
+    { woNo: 'WO-20260201-002', procCode: 'P-SAU001-020', equipCode: 'MIX-001', op: operator2, lotNo: 'LOT-SAU001-260203001', pQty: 2000, gQty: 1996, dQty: 4,  s: d('2026-02-03 08:15'), e: d('2026-02-03 17:00'), cyc: 50 },
+    { woNo: 'WO-20260201-002', procCode: 'P-SAU001-020', equipCode: 'MIX-001', op: operator2, lotNo: 'LOT-SAU001-260204001', pQty: 2000, gQty: 1992, dQty: 8,  s: d('2026-02-04 08:00'), e: d('2026-02-04 17:00'), cyc: 50 },
+    { woNo: 'WO-20260203-001', procCode: 'P-SRC003-020', equipCode: 'MIX-002', op: operator1, lotNo: 'LOT-SRC003-260205001', pQty: 1500, gQty: 1496, dQty: 4,  s: d('2026-02-05 08:00'), e: d('2026-02-05 17:00'), cyc: 40 },
+    { woNo: 'WO-20260203-001', procCode: 'P-SRC003-020', equipCode: 'MIX-002', op: operator1, lotNo: 'LOT-SRC003-260206001', pQty: 1500, gQty: 1498, dQty: 2,  s: d('2026-02-06 08:00'), e: d('2026-02-06 17:00'), cyc: 40 },
+    { woNo: 'WO-20260205-001', procCode: 'P-SAU001-020', equipCode: 'MIX-001', op: operator2, lotNo: 'LOT-DRS001-260208001', pQty: 1000, gQty: 998,  dQty: 2,  s: d('2026-02-08 08:05'), e: d('2026-02-08 17:00'), cyc: 42 },
+    { woNo: 'WO-20260205-001', procCode: 'P-SAU001-020', equipCode: 'MIX-001', op: operator2, lotNo: 'LOT-DRS001-260209001', pQty: 1000, gQty: 996,  dQty: 4,  s: d('2026-02-09 08:00'), e: d('2026-02-09 17:00'), cyc: 42 },
+    { woNo: 'WO-20260208-001', procCode: 'P-SAU001-020', equipCode: 'MIX-002', op: operator1, lotNo: 'LOT-SAU002-260212001', pQty: 900,  gQty: 895,  dQty: 5,  s: d('2026-02-12 08:00'), e: d('2026-02-12 17:00'), cyc: 50 },
+    { woNo: 'WO-20260212-001', procCode: 'P-RTE001-020', equipCode: 'MIX-003', op: operator1, lotNo: 'LOT-RTE001-260217001', pQty: 400,  gQty: 393,  dQty: 7,  s: d('2026-02-17 08:00'), e: d('2026-02-17 17:00'), cyc: 120 },
   ];
-  for (let i = 0; i < Math.min(defectDefs.length, savedLogs.length); i++) {
-    const def = defectDefs[i];
-    const log = savedLogs[i];
-    const exists = await prisma.defectLog.findFirst({ where: { productionLogId: log.id, defectCode: def.code } });
-    if (!exists && log.defectQty > 0) {
+  const savedLogs = [];
+  for (const pl of plData) {
+    const log = await prisma.productionLog.create({
+      data: {
+        workOrderId: woMap[pl.woNo].id, processId: proc[pl.procCode].id,
+        equipmentId: equip[pl.equipCode].id, operatorId: pl.op.id,
+        lotNo: pl.lotNo, plannedQty: pl.pQty, goodQty: pl.gQty, defectQty: pl.dQty,
+        startTime: pl.s, endTime: pl.e, cycleTimeSec: pl.cyc,
+      },
+    });
+    savedLogs.push(log);
+  }
+  console.log(`✅ 생산 로그 ${plData.length}개`);
+
+  // ── 7. 불량 로그 (DefectLog, 10개) ──────────────────────────────────────
+  const defData = [
+    { logIdx: 0,  code: 'DF-001', name: '점도 이탈',         disp: 'rework',    cause: '배합비율 오차',         action: '배합비 재계량 후 재작업' },
+    { logIdx: 1,  code: 'DF-002', name: '이물 혼입 (금속)',  disp: 'scrap',     cause: '배합기 부품 마모',       action: '배합기 내부 점검 및 교체' },
+    { logIdx: 2,  code: 'DF-003', name: '살균 온도 미달',    disp: 'rework',    cause: '살균기 온도 오차',       action: '재살균 처리 후 미생물 검사' },
+    { logIdx: 3,  code: 'DF-004', name: '내용량 부족',       disp: 'rework',    cause: '충전기 노즐 마모',       action: '노즐 교체 후 재충전' },
+    { logIdx: 4,  code: 'DF-005', name: '밀봉 불량',         disp: 'scrap',     cause: '캡핑기 압력 부족',       action: '캡핑기 압력 조정' },
+    { logIdx: 5,  code: 'DF-006', name: '색상 이상',         disp: 'use_as_is', cause: '원료 로트 편차',         action: '원료 교체 후 색도 재측정' },
+    { logIdx: 6,  code: 'DF-007', name: 'pH 기준 이탈',      disp: 'rework',    cause: '식초 투입량 오차',       action: 'pH 조정 후 재검사' },
+    { logIdx: 7,  code: 'DF-008', name: '라벨 부착 불량',    disp: 'rework',    cause: '라벨기 부착롤 마모',     action: '라벨기 롤 교체' },
+    { logIdx: 8,  code: 'DF-009', name: '포장 파손',         disp: 'scrap',     cause: '포장기 압력 과다',       action: '포장기 압력 감소 조정' },
+    { logIdx: 9,  code: 'DF-010', name: '레토르트 F0 미달',  disp: 'rework',    cause: '레토르트 온도 이탈',     action: '재살균 후 무균시험 실시' },
+  ];
+  for (let i = 0; i < defData.length && i < savedLogs.length; i++) {
+    const def = defData[i];
+    if (savedLogs[i].defectQty > 0) {
       await prisma.defectLog.create({
         data: {
-          productionLogId: log.id,
-          defectCode:      def.code,
-          defectName:      def.name,
-          qty:             1,
-          disposition:     def.disp,
-          rootCause:       def.cause,
-          correctiveAction:def.action,
-          createdById:     qc1.id,
+          productionLogId: savedLogs[i].id,
+          defectCode: def.code, defectName: def.name,
+          qty: savedLogs[i].defectQty, disposition: def.disp,
+          rootCause: def.cause, correctiveAction: def.action,
+          createdById: qc1.id,
         },
       });
     }
   }
-  console.log(`✅ 불량 로그 ${defectDefs.length}개`);
+  console.log(`✅ 불량 로그 ${defData.length}개`);
 
-  // ── 9. 검사 기록 (InspectionRecord, 10개) ──────────────────────────────
-  const inspProc = allProcesses.find(p => p.product?.code === 'BRK-001') ?? allProcesses[0];
-  const inspDefs = [
-    { woNo: 'WO-20260201-001', type: 'incoming',   lotNo: 'LOT-BRK001-2602031', sampleQty: 50, passQty: 50, failQty: 0, result: 'pass',    date: d('2026-02-03 07:30') },
-    { woNo: 'WO-20260201-001', type: 'in_process', lotNo: 'LOT-BRK001-2602031', sampleQty: 30, passQty: 28, failQty: 2, result: 'fail',    date: d('2026-02-03 12:00') },
-    { woNo: 'WO-20260201-001', type: 'outgoing',   lotNo: 'LOT-BRK001-2602041', sampleQty: 50, passQty: 50, failQty: 0, result: 'pass',    date: d('2026-02-05 15:00') },
-    { woNo: 'WO-20260201-002', type: 'incoming',   lotNo: 'LOT-BRK002-2602031', sampleQty: 50, passQty: 50, failQty: 0, result: 'pass',    date: d('2026-02-03 07:30') },
-    { woNo: 'WO-20260201-002', type: 'outgoing',   lotNo: 'LOT-BRK002-2602041', sampleQty: 50, passQty: 49, failQty: 1, result: 'pass',    date: d('2026-02-05 15:30') },
-    { woNo: 'WO-20260201-003', type: 'incoming',   lotNo: 'LOT-BRK003-2602101', sampleQty: 30, passQty: 30, failQty: 0, result: 'pass',    date: d('2026-02-10 07:30') },
-    { woNo: 'WO-20260201-003', type: 'in_process', lotNo: 'LOT-BRK003-2602101', sampleQty: 20, passQty: 18, failQty: 2, result: 'fail',    date: d('2026-02-10 12:00') },
-    { woNo: 'WO-20260201-004', type: 'incoming',   lotNo: 'LOT-BRK004-2602101', sampleQty: 30, passQty: 30, failQty: 0, result: 'pass',    date: d('2026-02-10 07:30') },
-    { woNo: 'WO-20260201-005', type: 'incoming',   lotNo: 'LOT-BRK005-2602171', sampleQty: 20, passQty: 19, failQty: 1, result: 'pass',    date: d('2026-02-17 07:30') },
-    { woNo: 'WO-20260201-005', type: 'in_process', lotNo: 'LOT-BRK005-2602171', sampleQty: 15, passQty: 15, failQty: 0, result: 'pass',    date: d('2026-02-17 12:00') },
+  // ── 8. 검사 기록 (InspectionRecord, 10개) ────────────────────────────────
+  const inspData = [
+    { woNo: 'WO-20260201-001', procCode: 'P-SRC001-030', type: 'incoming',   lotNo: 'LOT-SRC001-260203001', sQty: 50, pQty: 50, fQty: 0, result: 'pass', date: d('2026-02-03 07:30') },
+    { woNo: 'WO-20260201-001', procCode: 'P-SRC001-030', type: 'in_process', lotNo: 'LOT-SRC001-260203001', sQty: 30, pQty: 28, fQty: 2, result: 'fail', date: d('2026-02-03 13:00') },
+    { woNo: 'WO-20260201-001', procCode: 'P-SRC001-030', type: 'outgoing',   lotNo: 'LOT-SRC001-260204001', sQty: 50, pQty: 50, fQty: 0, result: 'pass', date: d('2026-02-05 14:00') },
+    { woNo: 'WO-20260201-002', procCode: 'P-SAU001-030', type: 'incoming',   lotNo: 'LOT-SAU001-260203001', sQty: 50, pQty: 50, fQty: 0, result: 'pass', date: d('2026-02-03 07:30') },
+    { woNo: 'WO-20260201-002', procCode: 'P-SAU001-030', type: 'outgoing',   lotNo: 'LOT-SAU001-260204001', sQty: 50, pQty: 49, fQty: 1, result: 'pass', date: d('2026-02-04 15:30') },
+    { woNo: 'WO-20260203-001', procCode: 'P-SRC003-030', type: 'incoming',   lotNo: 'LOT-SRC003-260205001', sQty: 30, pQty: 30, fQty: 0, result: 'pass', date: d('2026-02-05 07:30') },
+    { woNo: 'WO-20260203-001', procCode: 'P-SRC003-030', type: 'in_process', lotNo: 'LOT-SRC003-260205001', sQty: 20, pQty: 18, fQty: 2, result: 'fail', date: d('2026-02-05 13:00') },
+    { woNo: 'WO-20260205-001', procCode: 'P-SAU001-030', type: 'incoming',   lotNo: 'LOT-DRS001-260208001', sQty: 30, pQty: 30, fQty: 0, result: 'pass', date: d('2026-02-08 07:30') },
+    { woNo: 'WO-20260208-001', procCode: 'P-SAU001-030', type: 'incoming',   lotNo: 'LOT-SAU002-260212001', sQty: 20, pQty: 19, fQty: 1, result: 'pass', date: d('2026-02-12 07:30') },
+    { woNo: 'WO-20260212-001', procCode: 'P-RTE001-040', type: 'in_process', lotNo: 'LOT-RTE001-260217001', sQty: 15, pQty: 14, fQty: 1, result: 'pass', date: d('2026-02-17 14:00') },
   ];
   const savedInsp = [];
-  for (const ins of inspDefs) {
-    const exists = await prisma.inspectionRecord.findFirst({
-      where: { lotNo: ins.lotNo, type: ins.type, workOrderId: woMap[ins.woNo].id },
+  for (const ins of inspData) {
+    const record = await prisma.inspectionRecord.create({
+      data: {
+        type: ins.type, workOrderId: woMap[ins.woNo].id, lotNo: ins.lotNo,
+        processId: proc[ins.procCode]?.id, inspectorId: qc1.id,
+        sampleQty: ins.sQty, passQty: ins.pQty, failQty: ins.fQty,
+        result: ins.result, inspectionDate: ins.date,
+      },
     });
-    if (!exists) {
-      const saved = await prisma.inspectionRecord.create({
+    savedInsp.push({ record, data: ins });
+  }
+  console.log(`✅ 검사 기록 ${inspData.length}개`);
+
+  // ── 9. NCR (10개) ────────────────────────────────────────────────────────
+  const failedInsp = savedInsp.filter(i => i.data.result === 'fail');
+  const baseInspId = failedInsp[0]?.record.id ?? savedInsp[0]?.record.id;
+  if (baseInspId) {
+    const ncrData = [
+      { ncrNo: 'NCR-20260203-001', inspIdx: 0, disp: '고추장 점도 기준 이탈 — 재배합 후 재검사 합격', status: 'closed' },
+      { ncrNo: 'NCR-20260205-001', inspIdx: 1, disp: '간장 살균 온도 미달 2건 — 재살균 후 무균검사 실시', status: 'in_review' },
+      { ncrNo: 'NCR-20260208-001', inspIdx: 0, disp: '고추장 내용량 부족 — 충전기 노즐 교체 완료', status: 'closed' },
+      { ncrNo: 'NCR-20260210-001', inspIdx: 1, disp: '불고기소스 색도 이상 — 원료 로트 교체 조치', status: 'open' },
+      { ncrNo: 'NCR-20260212-001', inspIdx: 0, disp: '간장 pH 기준 이탈 — pH 조정 후 재검사 중', status: 'in_review' },
+      { ncrNo: 'NCR-20260214-001', inspIdx: 1, disp: '데리야끼소스 밀봉 불량 3건 — 캡핑기 긴급 점검', status: 'open' },
+      { ncrNo: 'NCR-20260215-001', inspIdx: 0, disp: '된장 이물 의심 — 전수 금속검출 실시', status: 'closed' },
+      { ncrNo: 'NCR-20260217-001', inspIdx: 1, disp: '순두부찌개 레토르트 F0 미달 — 재살균 후 무균시험', status: 'in_review' },
+      { ncrNo: 'NCR-20260218-001', inspIdx: 0, disp: '참깨드레싱 라벨 부착 불량 — 라벨기 롤 교체 완료', status: 'closed' },
+      { ncrNo: 'NCR-20260220-001', inspIdx: 1, disp: '굴소스 포장 파손 발생 — 포장기 압력 재설정', status: 'open' },
+    ];
+    for (let i = 0; i < ncrData.length; i++) {
+      const ncr = ncrData[i];
+      const inspId = failedInsp[i % Math.max(failedInsp.length, 1)]?.record.id ?? baseInspId;
+      await prisma.nonconformanceReport.create({
         data: {
-          type:           ins.type,
-          workOrderId:    woMap[ins.woNo].id,
-          lotNo:          ins.lotNo,
-          processId:      inspProc?.id,
-          inspectorId:    qc1.id,
-          sampleQty:      ins.sampleQty,
-          passQty:        ins.passQty,
-          failQty:        ins.failQty,
-          result:         ins.result,
-          inspectionDate: ins.date,
-        },
-      });
-      savedInsp.push(saved);
-    } else {
-      savedInsp.push(exists);
-    }
-  }
-  console.log(`✅ 검사 기록 ${inspDefs.length}개`);
-
-  // ── 10. NCR (10개) ──────────────────────────────────────────────────────
-  const failedInsp = savedInsp.filter((_, i) => inspDefs[i]?.result === 'fail');
-  const ncrDefs = [
-    { ncrNo: 'NCR-20260203-001', disp: '치수불량 2개 발생 — 현공정 스크랩 처리 후 재검사 진행',      status: 'closed'    },
-    { ncrNo: 'NCR-20260210-001', disp: '용접부 기공 불량 2개 — 용접조건 재설정 후 재작업 승인',      status: 'in_review' },
-    { ncrNo: 'NCR-20260203-002', disp: '소재 폭 편차 초과 — 공급업체 시정조치 요청 발행',            status: 'open'      },
-    { ncrNo: 'NCR-20260211-001', disp: '크랙 발생 1건 — 소재 재검토 및 입고 검사 기준 강화',         status: 'open'      },
-    { ncrNo: 'NCR-20260204-001', disp: '표면 스크래치 — 이송장치 점검 후 보호패드 부착 완료',        status: 'closed'    },
-    { ncrNo: 'NCR-20260217-001', disp: '도장 벗겨짐 1건 — 전처리 세척 조건 재확인',                  status: 'open'      },
-    { ncrNo: 'NCR-20260205-001', disp: '출하 검사 불합격 1건 — 전수 검사 후 출하 보류',              status: 'in_review' },
-    { ncrNo: 'NCR-20260212-001', disp: '버(Burr) 과다 발생 — 금형 클리어런스 조정 완료',             status: 'closed'    },
-    { ncrNo: 'NCR-20260218-001', disp: '치수 산포 증가 경향 — SPC 관리도 이상 원인 분석 중',         status: 'open'      },
-    { ncrNo: 'NCR-20260220-001', disp: '고객 클레임 대응 — 현장 확인 및 재발방지 대책 수립 중',      status: 'in_review' },
-  ];
-  // 검사 레코드가 부족하면 첫 번째 것을 재사용
-  const baseInsp = savedInsp[0] ?? (await prisma.inspectionRecord.findFirst());
-  if (baseInsp) {
-    for (let i = 0; i < ncrDefs.length; i++) {
-      const ncr = ncrDefs[i];
-      const inspId = failedInsp[i % Math.max(failedInsp.length, 1)]?.id ?? baseInsp.id;
-      await prisma.nonconformanceReport.upsert({
-        where: { ncrNo: ncr.ncrNo },
-        update: {},
-        create: {
-          ncrNo:       ncr.ncrNo,
-          inspectionId: inspId,
-          disposition: ncr.disp,
-          status:      ncr.status,
+          ncrNo: ncr.ncrNo, inspectionId: inspId, disposition: ncr.disp, status: ncr.status,
           approverId:  ncr.status === 'closed' ? manager.id : null,
-          approvedAt:  ncr.status === 'closed' ? d('2026-02-06 10:00') : null,
+          approvedAt:  ncr.status === 'closed' ? d('2026-02-10 10:00') : null,
         },
       });
     }
-    console.log(`✅ NCR ${ncrDefs.length}개`);
+    console.log(`✅ NCR 10개`);
   }
 
-  // ── 11. SPC 측정 (10개) ────────────────────────────────────────────────
-  const spcProc = allProcesses.find(p => p.product?.code === 'BRK-001' && p.equipment) ?? allProcesses[0];
-  const spcEquip = spcProc?.equipment ?? allEquip[0];
-  const spcWo = woMap['WO-20260201-001'];
-  const spcVals = [15.82, 15.91, 15.78, 16.02, 15.95, 15.88, 15.73, 16.05, 15.90, 15.85];
-  for (let i = 0; i < spcVals.length; i++) {
-    const measuredAt = new Date('2026-02-03T08:00:00');
-    measuredAt.setMinutes(i * 30);
-    const exists = await prisma.spcMeasurement.findFirst({
-      where: { processId: spcProc.id, subgroupNo: i + 1, workOrderId: spcWo.id },
-    });
-    if (!exists) {
+  // ── 10. SPC 측정 (10개) ───────────────────────────────────────────────────
+  const spcProc  = proc['P-SRC001-030'];
+  const spcEquip = equip['PAS-001'];
+  const spcWo    = woMap['WO-20260201-001'];
+  if (spcProc && spcEquip && spcWo) {
+    const spcVals = [4.82, 4.91, 4.78, 4.95, 4.88, 4.72, 4.98, 4.85, 4.90, 4.76];
+    for (let i = 0; i < spcVals.length; i++) {
+      const measuredAt = new Date('2026-02-03T08:00:00');
+      measuredAt.setMinutes(i * 20);
       await prisma.spcMeasurement.create({
         data: {
-          workOrderId:    spcWo.id,
-          processId:      spcProc.id,
-          equipmentId:    spcEquip?.id,
-          operatorId:     operator1.id,
-          characteristic: '두께 (mm)',
-          usl:            16.2,
-          lsl:            15.6,
-          nominal:        15.9,
-          measuredValue:  spcVals[i],
-          measuredAt,
-          subgroupNo:     i + 1,
+          workOrderId: spcWo.id, processId: spcProc.id, equipmentId: spcEquip.id,
+          operatorId: operator1.id, characteristic: 'pH',
+          usl: 5.0, lsl: 4.6, nominal: 4.8,
+          measuredValue: spcVals[i], measuredAt, subgroupNo: i + 1,
         },
       });
     }
+    console.log(`✅ SPC 측정 10개 (pH 관리도)`);
   }
-  console.log(`✅ SPC 측정 10개`);
 
-  // ── 12. 재고 (Inventory, 10개 제품 + 7개 원자재) ──────────────────────
-  const invProducts = [
-    { prodCode: 'BRK-001', qty: 230,  location: '완제품창고-A1', status: 'available' },
-    { prodCode: 'BRK-002', qty: 210,  location: '완제품창고-A2', status: 'available' },
-    { prodCode: 'BRK-003', qty: 980,  location: '반제품창고-B1', status: 'available' },
-    { prodCode: 'BRK-004', qty: 720,  location: '반제품창고-B2', status: 'available' },
-    { prodCode: 'BRK-005', qty: 350,  location: '반제품창고-B3', status: 'available' },
-    { prodCode: 'STR-001', qty: 0,    location: '완제품창고-A3', status: 'available' },
-    { prodCode: 'FBK-001', qty: 0,    location: '완제품창고-A4', status: 'available' },
-    { prodCode: 'ASY-001', qty: 0,    location: '완제품창고-A5', status: 'available' },
-    { prodCode: 'ETC-001', qty: 500,  location: '완제품창고-A6', status: 'available' },
-    { prodCode: 'ETC-002', qty: 1200, location: '완제품창고-A7', status: 'available' },
+  // ── 11. 유지보수 (MaintenanceRecord, 10개) ────────────────────────────────
+  const maintData = [
+    { equipCode: 'MIX-001', type: 'pm',         desc: '배합기 #1 날개 점검 및 베어링 윤활',       s: d('2026-02-01 08:00'), e: d('2026-02-01 10:00'), cost: 80000  },
+    { equipCode: 'MIX-002', type: 'pm',         desc: '배합기 #2 날개 점검 및 베어링 윤활',       s: d('2026-02-01 10:00'), e: d('2026-02-01 12:00'), cost: 80000  },
+    { equipCode: 'PAS-001', type: 'pm',         desc: '살균기 #1 플레이트 세척 및 가스켓 교체',   s: d('2026-02-02 08:00'), e: d('2026-02-02 12:00'), cost: 200000 },
+    { equipCode: 'PAS-002', type: 'pm',         desc: '살균기 #2 플레이트 세척',                  s: d('2026-02-02 13:00'), e: d('2026-02-02 17:00'), cost: 150000 },
+    { equipCode: 'FIL-001', type: 'pm',         desc: '충전기 #1 노즐 세척 및 점검',              s: d('2026-02-03 06:00'), e: d('2026-02-03 08:00'), cost: 60000  },
+    { equipCode: 'MTL-001', type: 'pm',         desc: '금속검출기 테스트피스 교정 확인',          s: d('2026-02-05 06:00'), e: d('2026-02-05 07:00'), cost: 0      },
+    { equipCode: 'XRY-001', type: 'pm',         desc: 'X-RAY 검출기 감도 교정 및 필터 청소',     s: d('2026-02-07 06:00'), e: d('2026-02-07 09:00'), cost: 120000 },
+    { equipCode: 'RTT-001', type: 'pm',         desc: '레토르트 밸브 및 온도센서 교정',           s: d('2026-02-10 08:00'), e: d('2026-02-10 12:00'), cost: 180000 },
+    { equipCode: 'FIL-002', type: 'corrective', desc: '파우치 충전기 노즐 막힘 — 긴급 세척',     s: d('2026-02-12 14:00'), e: d('2026-02-12 16:00'), cost: 50000  },
+    { equipCode: 'PKG-001', type: 'pm',         desc: '포장기 #1 컨베이어 벨트 교체',            s: d('2026-02-15 08:00'), e: d('2026-02-15 11:00'), cost: 90000  },
   ];
-  const invMaterials = [
-    { matCode: 'MAT-001', qty: 8500,  location: '원자재창고-C1' },
-    { matCode: 'MAT-002', qty: 4200,  location: '원자재창고-C2' },
-    { matCode: 'MAT-003', qty: 6100,  location: '원자재창고-C3' },
-    { matCode: 'MAT-004', qty: 1800,  location: '원자재창고-C4' },
-    { matCode: 'MAT-005', qty: 620,   location: '원자재창고-C5' },
-    { matCode: 'MAT-006', qty: 410,   location: '원자재창고-C6' },
-    { matCode: 'MAT-007', qty: 15000, location: '원자재창고-C7' },
-  ];
+  for (const mt of maintData) {
+    await prisma.maintenanceRecord.create({
+      data: {
+        equipmentId: equip[mt.equipCode].id, type: mt.type, description: mt.desc,
+        technicianId: manager.id, startTime: mt.s, endTime: mt.e, cost: mt.cost,
+        nextPmDate: new Date(mt.s.getTime() + 14 * 24 * 60 * 60 * 1000),
+      },
+    });
+  }
+  console.log(`✅ 유지보수 ${maintData.length}개`);
 
+  // ── 12. 설비 가동 로그 (EquipmentLog, 10개) ───────────────────────────────
+  const eqLogData = [
+    { equipCode: 'MIX-001', logDate: d('2026-02-03'), shift: '1st', pMin: 480, aMin: 475, bdMin: 0,  stMin: 5,  pQty: 2500, aQty: 2492, gQty: 2484 },
+    { equipCode: 'MIX-001', logDate: d('2026-02-04'), shift: '1st', pMin: 480, aMin: 470, bdMin: 0,  stMin: 10, pQty: 2500, aQty: 2490, gQty: 2480 },
+    { equipCode: 'MIX-002', logDate: d('2026-02-05'), shift: '1st', pMin: 480, aMin: 480, bdMin: 0,  stMin: 0,  pQty: 1500, aQty: 1498, gQty: 1494 },
+    { equipCode: 'MIX-002', logDate: d('2026-02-06'), shift: '1st', pMin: 480, aMin: 475, bdMin: 0,  stMin: 5,  pQty: 1500, aQty: 1498, gQty: 1496 },
+    { equipCode: 'PAS-001', logDate: d('2026-02-03'), shift: '1st', pMin: 480, aMin: 478, bdMin: 0,  stMin: 2,  pQty: 2500, aQty: 2495, gQty: 2490 },
+    { equipCode: 'PAS-002', logDate: d('2026-02-05'), shift: '1st', pMin: 480, aMin: 480, bdMin: 0,  stMin: 0,  pQty: 1500, aQty: 1498, gQty: 1496 },
+    { equipCode: 'RTT-001', logDate: d('2026-02-17'), shift: '1st', pMin: 480, aMin: 460, bdMin: 0,  stMin: 20, pQty: 400,  aQty: 393,  gQty: 388  },
+    { equipCode: 'FIL-001', logDate: d('2026-02-03'), shift: '1st', pMin: 480, aMin: 475, bdMin: 5,  stMin: 0,  pQty: 2500, aQty: 2490, gQty: 2488 },
+    { equipCode: 'MTL-001', logDate: d('2026-02-03'), shift: '1st', pMin: 480, aMin: 480, bdMin: 0,  stMin: 0,  pQty: 5000, aQty: 4995, gQty: 4993 },
+    { equipCode: 'PKG-001', logDate: d('2026-02-03'), shift: '1st', pMin: 480, aMin: 480, bdMin: 0,  stMin: 0,  pQty: 5000, aQty: 4992, gQty: 4992 },
+  ];
+  for (const el of eqLogData) {
+    await prisma.equipmentLog.create({
+      data: {
+        equipmentId: equip[el.equipCode].id, logDate: el.logDate, shift: el.shift,
+        plannedTimeMin: el.pMin, actualTimeMin: el.aMin,
+        breakdownMin: el.bdMin, setupMin: el.stMin,
+        plannedQty: el.pQty, actualQty: el.aQty, goodQty: el.gQty,
+      },
+    });
+  }
+  console.log(`✅ 설비 가동 로그 ${eqLogData.length}개`);
+
+  // ── 13. LOT 추적 (LotTraceability, 10개) ────────────────────────────────
+  const lotData = [
+    { lotNo: 'LOT-SRC001-260203001', matCode: 'RM-001', matLot: 'ML-RM001-2602001', woNo: 'WO-20260201-001', prodCode: 'SRC-001', qty: 2492, status: 'shipped'   },
+    { lotNo: 'LOT-SRC001-260204001', matCode: 'RM-001', matLot: 'ML-RM001-2602001', woNo: 'WO-20260201-001', prodCode: 'SRC-001', qty: 2490, status: 'shipped'   },
+    { lotNo: 'LOT-SAU001-260203001', matCode: 'RM-004', matLot: 'ML-RM004-2602001', woNo: 'WO-20260201-002', prodCode: 'SAU-001', qty: 1996, status: 'shipped'   },
+    { lotNo: 'LOT-SAU001-260204001', matCode: 'RM-004', matLot: 'ML-RM004-2602001', woNo: 'WO-20260201-002', prodCode: 'SAU-001', qty: 1992, status: 'available' },
+    { lotNo: 'LOT-SRC003-260205001', matCode: 'RM-004', matLot: 'ML-RM004-2602002', woNo: 'WO-20260203-001', prodCode: 'SRC-003', qty: 1496, status: 'shipped'   },
+    { lotNo: 'LOT-SRC003-260206001', matCode: 'RM-004', matLot: 'ML-RM004-2602002', woNo: 'WO-20260203-001', prodCode: 'SRC-003', qty: 1498, status: 'available' },
+    { lotNo: 'LOT-DRS001-260208001', matCode: 'RM-007', matLot: 'ML-RM007-2602001', woNo: 'WO-20260205-001', prodCode: 'DRS-001', qty: 998,  status: 'available' },
+    { lotNo: 'LOT-DRS001-260209001', matCode: 'RM-007', matLot: 'ML-RM007-2602001', woNo: 'WO-20260205-001', prodCode: 'DRS-001', qty: 996,  status: 'available' },
+    { lotNo: 'LOT-SAU002-260212001', matCode: 'RM-004', matLot: 'ML-RM004-2602003', woNo: 'WO-20260208-001', prodCode: 'SAU-002', qty: 895,  status: 'wip'       },
+    { lotNo: 'LOT-RTE001-260217001', matCode: 'RM-012', matLot: 'ML-RM012-2602001', woNo: 'WO-20260212-001', prodCode: 'RTE-001', qty: 393,  status: 'wip'       },
+  ];
+  for (const lot of lotData) {
+    await prisma.lotTraceability.create({
+      data: {
+        lotNo: lot.lotNo, materialId: mat[lot.matCode].id, materialLot: lot.matLot,
+        workOrderId: woMap[lot.woNo].id, productId: prod[lot.prodCode].id,
+        qty: lot.qty, status: lot.status,
+      },
+    });
+  }
+  console.log(`✅ LOT 추적 ${lotData.length}개`);
+
+  // ── 14. 재고 (Inventory, 10개) ────────────────────────────────────────────
+  const invData = [
+    { prodCode: 'SRC-001', matCode: null, qty: 460,  location: '완제품창고-A1', status: 'available' },
+    { prodCode: 'SAU-001', matCode: null, qty: 1992, location: '완제품창고-A2', status: 'available' },
+    { prodCode: 'SRC-003', matCode: null, qty: 2994, location: '완제품창고-A3', status: 'available' },
+    { prodCode: 'DRS-001', matCode: null, qty: 1994, location: '완제품창고-A4', status: 'available' },
+    { prodCode: 'SAU-002', matCode: null, qty: 895,  location: '반제품창고-B1', status: 'available' },
+    { prodCode: 'RTE-001', matCode: null, qty: 393,  location: '반제품창고-B2', status: 'available' },
+    { prodCode: null, matCode: 'RM-001', qty: 820,  location: '원료창고-C1', status: 'available' },
+    { prodCode: null, matCode: 'RM-002', qty: 1540, location: '원료창고-C2', status: 'available' },
+    { prodCode: null, matCode: 'RM-004', qty: 680,  location: '원료창고-C3', status: 'available' },
+    { prodCode: null, matCode: 'RM-007', qty: 245,  location: '원료창고-C4', status: 'available' },
+  ];
   const savedInvIds = [];
-  for (const ip of invProducts) {
-    const exists = await prisma.inventory.findFirst({ where: { productId: prodMap[ip.prodCode].id } });
-    if (!exists) {
-      const inv = await prisma.inventory.create({
-        data: { productId: prodMap[ip.prodCode].id, qty: ip.qty, location: ip.location, status: ip.status },
-      });
-      savedInvIds.push(inv.id);
-    } else {
-      savedInvIds.push(exists.id);
-    }
+  for (const iv of invData) {
+    const inv = await prisma.inventory.create({
+      data: {
+        productId:  iv.prodCode ? prod[iv.prodCode].id : null,
+        materialId: iv.matCode  ? mat[iv.matCode].id  : null,
+        qty: iv.qty, location: iv.location, status: iv.status,
+      },
+    });
+    savedInvIds.push(inv.id);
   }
-  for (const im of invMaterials) {
-    const exists = await prisma.inventory.findFirst({ where: { materialId: matMap[im.matCode].id } });
-    if (!exists) {
-      await prisma.inventory.create({
-        data: { materialId: matMap[im.matCode].id, qty: im.qty, location: im.location, status: 'available' },
-      });
-    }
-  }
-  console.log(`✅ 재고 ${invProducts.length + invMaterials.length}개`);
+  console.log(`✅ 재고 ${invData.length}개`);
 
-  // ── 13. 입출고 이력 (InventoryMovement, 10개) ──────────────────────────
-  const movements = [
-    { invIdx: 0,  type: 'receipt',    qty: 2500, ref: 'WO-20260201-001' },
-    { invIdx: 1,  type: 'receipt',    qty: 2500, ref: 'WO-20260201-002' },
-    { invIdx: 0,  type: 'shipment',   qty: 2270, ref: 'SHP-20260206-001' },
-    { invIdx: 1,  type: 'shipment',   qty: 2492, ref: 'SHP-20260206-002' },
-    { invIdx: 2,  type: 'receipt',    qty: 980,  ref: 'WO-20260201-003' },
-    { invIdx: 3,  type: 'receipt',    qty: 720,  ref: 'WO-20260201-004' },
-    { invIdx: 4,  type: 'receipt',    qty: 350,  ref: 'WO-20260201-005' },
-    { invIdx: 8,  type: 'receipt',    qty: 500,  ref: 'SO-PREV-001' },
-    { invIdx: 9,  type: 'receipt',    qty: 1200, ref: 'SO-PREV-002' },
-    { invIdx: 8,  type: 'shipment',   qty: 0,    ref: 'HOLD' },
+  // ── 15. 입출고 이력 (InventoryMovement, 10개) ─────────────────────────────
+  const mvData = [
+    { invIdx: 0, type: 'receipt',  qty: 5000, ref: 'WO-20260201-001' },
+    { invIdx: 1, type: 'receipt',  qty: 4000, ref: 'WO-20260201-002' },
+    { invIdx: 0, type: 'shipment', qty: 4540, ref: 'SHP-20260206-001' },
+    { invIdx: 1, type: 'shipment', qty: 2008, ref: 'SHP-20260206-002' },
+    { invIdx: 2, type: 'receipt',  qty: 3000, ref: 'WO-20260203-001' },
+    { invIdx: 3, type: 'receipt',  qty: 2000, ref: 'WO-20260205-001' },
+    { invIdx: 4, type: 'receipt',  qty: 900,  ref: 'WO-20260208-001' },
+    { invIdx: 5, type: 'receipt',  qty: 400,  ref: 'WO-20260212-001' },
+    { invIdx: 6, type: 'issue',    qty: 680,  ref: 'WO-20260201-001' },
+    { invIdx: 8, type: 'issue',    qty: 820,  ref: 'WO-20260201-002' },
   ];
-  for (const mv of movements) {
+  for (const mv of mvData) {
     const invId = savedInvIds[mv.invIdx];
-    if (!invId) continue;
-    const exists = await prisma.inventoryMovement.findFirst({ where: { inventoryId: invId, referenceNo: mv.ref, movementType: mv.type } });
-    if (!exists && mv.qty > 0) {
-      await prisma.inventoryMovement.create({
-        data: {
-          inventoryId:  invId,
-          movementType: mv.type,
-          qty:          mv.qty,
-          referenceNo:  mv.ref,
-          createdById:  manager.id,
-        },
-      });
-    }
+    if (!invId || mv.qty <= 0) continue;
+    await prisma.inventoryMovement.create({
+      data: {
+        inventoryId: invId, movementType: mv.type,
+        qty: mv.qty, referenceNo: mv.ref, createdById: manager.id,
+      },
+    });
   }
-  console.log(`✅ 입출고 이력 10개`);
+  console.log(`✅ 입출고 이력 ${mvData.length}개`);
 
-  // ── 14. 출하 (Shipment, 10개) ──────────────────────────────────────────
-  const shipDefs = [
-    { no: 'SHP-20260206-001', custCode: 'HMC', woNo: 'WO-20260201-001', prodCode: 'BRK-001', qty: 2270, plannedDate: d('2026-02-06'), actualDate: d('2026-02-06'), status: 'delivered', lotNo: 'LOT-BRK001-2602041' },
-    { no: 'SHP-20260206-002', custCode: 'HMC', woNo: 'WO-20260201-002', prodCode: 'BRK-002', qty: 2492, plannedDate: d('2026-02-06'), actualDate: d('2026-02-06'), status: 'delivered', lotNo: 'LOT-BRK002-2602041' },
-    { no: 'SHP-20260208-001', custCode: 'HMC', woNo: 'WO-20260201-001', prodCode: 'BRK-001', qty: 230,  plannedDate: d('2026-02-08'), actualDate: d('2026-02-08'), status: 'delivered', lotNo: 'LOT-BRK001-2602041' },
-    { no: 'SHP-20260208-002', custCode: 'HMC', woNo: 'WO-20260201-002', prodCode: 'BRK-002', qty: 8,    plannedDate: d('2026-02-08'), actualDate: d('2026-02-08'), status: 'delivered', lotNo: 'LOT-BRK002-2602041' },
-    { no: 'SHP-20260220-001', custCode: 'KIA', woNo: 'WO-20260201-003', prodCode: 'BRK-003', qty: 490,  plannedDate: d('2026-02-20'), actualDate: d('2026-02-20'), status: 'shipped',   lotNo: 'LOT-BRK003-2602101' },
-    { no: 'SHP-20260221-001', custCode: 'KIA', woNo: 'WO-20260201-004', prodCode: 'BRK-004', qty: 356,  plannedDate: d('2026-02-21'), actualDate: null,            status: 'packed',    lotNo: 'LOT-BRK004-2602101' },
-    { no: 'SHP-20260225-001', custCode: 'KIA', woNo: 'WO-20260201-003', prodCode: 'BRK-003', qty: 495,  plannedDate: d('2026-02-25'), actualDate: null,            status: 'planned',   lotNo: 'LOT-BRK003-2602111' },
-    { no: 'SHP-20260225-002', custCode: 'KIA', woNo: 'WO-20260201-004', prodCode: 'BRK-004', qty: 358,  plannedDate: d('2026-02-25'), actualDate: null,            status: 'planned',   lotNo: 'LOT-BRK004-2602111' },
-    { no: 'SHP-20260228-001', custCode: 'GMK', woNo: 'WO-20260201-005', prodCode: 'BRK-005', qty: 345,  plannedDate: d('2026-02-28'), actualDate: null,            status: 'planned',   lotNo: 'LOT-BRK005-2602171' },
-    { no: 'SHP-20260301-001', custCode: 'GMK', woNo: 'WO-20260201-005', prodCode: 'BRK-005', qty: 350,  plannedDate: d('2026-03-01'), actualDate: null,            status: 'planned',   lotNo: 'LOT-BRK005-2602181' },
+  // ── 16. 출하 (Shipment, 10개) ─────────────────────────────────────────────
+  const shipData = [
+    { no: 'SHP-20260206-001', custCode: 'EMART',    woNo: 'WO-20260201-001', prodCode: 'SRC-001', qty: 4500, pd: d('2026-02-06'), ad: d('2026-02-06'), status: 'delivered', lotNo: 'LOT-SRC001-260204001' },
+    { no: 'SHP-20260206-002', custCode: 'EMART',    woNo: 'WO-20260201-002', prodCode: 'SAU-001', qty: 2000, pd: d('2026-02-06'), ad: d('2026-02-06'), status: 'delivered', lotNo: 'LOT-SAU001-260203001' },
+    { no: 'SHP-20260208-001', custCode: 'EMART',    woNo: 'WO-20260201-001', prodCode: 'SRC-001', qty: 500,  pd: d('2026-02-08'), ad: d('2026-02-08'), status: 'delivered', lotNo: 'LOT-SRC001-260204001' },
+    { no: 'SHP-20260210-001', custCode: 'LOTTE',    woNo: 'WO-20260203-001', prodCode: 'SRC-003', qty: 1500, pd: d('2026-02-10'), ad: d('2026-02-10'), status: 'delivered', lotNo: 'LOT-SRC003-260205001' },
+    { no: 'SHP-20260212-001', custCode: 'EMART',    woNo: 'WO-20260205-001', prodCode: 'DRS-001', qty: 1000, pd: d('2026-02-12'), ad: d('2026-02-12'), status: 'shipped',   lotNo: 'LOT-DRS001-260208001' },
+    { no: 'SHP-20260215-001', custCode: 'LOTTE',    woNo: 'WO-20260203-001', prodCode: 'SRC-003', qty: 1500, pd: d('2026-02-15'), ad: null,            status: 'packed',   lotNo: 'LOT-SRC003-260206001' },
+    { no: 'SHP-20260215-002', custCode: 'EMART',    woNo: 'WO-20260205-001', prodCode: 'DRS-001', qty: 1000, pd: d('2026-02-15'), ad: null,            status: 'planned',  lotNo: 'LOT-DRS001-260209001' },
+    { no: 'SHP-20260220-001', custCode: 'LOTTE',    woNo: 'WO-20260208-001', prodCode: 'SAU-002', qty: 895,  pd: d('2026-02-20'), ad: null,            status: 'planned',  lotNo: 'LOT-SAU002-260212001' },
+    { no: 'SHP-20260225-001', custCode: 'COUPANG',  woNo: 'WO-20260212-001', prodCode: 'RTE-001', qty: 393,  pd: d('2026-02-25'), ad: null,            status: 'planned',  lotNo: 'LOT-RTE001-260217001' },
+    { no: 'SHP-20260301-001', custCode: 'HOMEPLUS', woNo: 'WO-20260210-001', prodCode: 'SRC-002', qty: 900,  pd: d('2026-03-01'), ad: null,            status: 'planned',  lotNo: null },
   ];
-  for (const sh of shipDefs) {
-    await prisma.shipment.upsert({
-      where: { shipmentNo: sh.no },
-      update: {},
-      create: {
-        shipmentNo:  sh.no,
-        customerId:  custMap[sh.custCode].id,
-        workOrderId: woMap[sh.woNo].id,
-        productId:   prodMap[sh.prodCode].id,
-        lotNo:       sh.lotNo,
-        shippedQty:  sh.qty,
-        plannedDate: sh.plannedDate,
-        actualDate:  sh.actualDate,
-        status:      sh.status,
+  for (const sh of shipData) {
+    await prisma.shipment.create({
+      data: {
+        shipmentNo: sh.no, customerId: cust[sh.custCode].id, workOrderId: woMap[sh.woNo].id,
+        productId: prod[sh.prodCode].id, lotNo: sh.lotNo, shippedQty: sh.qty,
+        plannedDate: sh.pd, actualDate: sh.ad, status: sh.status, createdById: manager.id,
+      },
+    });
+  }
+  console.log(`✅ 출하 ${shipData.length}개`);
+
+  // ── 17. 배합비 (Recipe, 10개) + 원료 상세 ───────────────────────────────
+  const recipeData = [
+    {
+      prodCode: 'SRC-001', version: '1.0', batchKg: 500, status: 'approved',
+      ings: [
+        { matCode: 'RM-001', ratio: 30, amtKg: 150 }, { matCode: 'RM-002', ratio: 8,  amtKg: 40 },
+        { matCode: 'RM-003', ratio: 12, amtKg: 60 },  { matCode: 'RM-010', ratio: 25, amtKg: 125 },
+        { matCode: 'RM-013', ratio: 5,  amtKg: 25 },  { matCode: 'RM-009', ratio: 10, amtKg: 50 },
+      ],
+    },
+    {
+      prodCode: 'SRC-002', version: '1.0', batchKg: 500, status: 'approved',
+      ings: [
+        { matCode: 'RM-012', ratio: 50, amtKg: 250 }, { matCode: 'RM-002', ratio: 10, amtKg: 50 },
+        { matCode: 'RM-005', ratio: 8,  amtKg: 40 },  { matCode: 'RM-001', ratio: 5,  amtKg: 25 },
+      ],
+    },
+    {
+      prodCode: 'SRC-003', version: '2.0', batchKg: 2000, status: 'approved',
+      ings: [
+        { matCode: 'RM-004', ratio: 60, amtKg: 1200 }, { matCode: 'RM-002', ratio: 15, amtKg: 300 },
+        { matCode: 'RM-003', ratio: 10, amtKg: 200 },
+      ],
+    },
+    {
+      prodCode: 'SRC-004', version: '1.0', batchKg: 300, status: 'approved',
+      ings: [
+        { matCode: 'RM-012', ratio: 40, amtKg: 120 }, { matCode: 'RM-001', ratio: 15, amtKg: 45 },
+        { matCode: 'RM-005', ratio: 10, amtKg: 30 },  { matCode: 'RM-003', ratio: 5,  amtKg: 15 },
+      ],
+    },
+    {
+      prodCode: 'SAU-001', version: '1.0', batchKg: 1000, status: 'approved',
+      ings: [
+        { matCode: 'RM-004', ratio: 25, amtKg: 250 }, { matCode: 'RM-003', ratio: 15, amtKg: 150 },
+        { matCode: 'RM-005', ratio: 8,  amtKg: 80 },  { matCode: 'RM-006', ratio: 3,  amtKg: 30 },
+        { matCode: 'RM-007', ratio: 5,  amtKg: 50 },  { matCode: 'RM-014', ratio: 4,  amtKg: 40 },
+      ],
+    },
+    {
+      prodCode: 'SAU-002', version: '1.0', batchKg: 800, status: 'approved',
+      ings: [
+        { matCode: 'RM-004', ratio: 30, amtKg: 240 }, { matCode: 'RM-003', ratio: 20, amtKg: 160 },
+        { matCode: 'RM-007', ratio: 8,  amtKg: 64 },  { matCode: 'RM-009', ratio: 5,  amtKg: 40 },
+      ],
+    },
+    {
+      prodCode: 'SAU-003', version: '1.0', batchKg: 600, status: 'approved',
+      ings: [
+        { matCode: 'RM-002', ratio: 10, amtKg: 60 }, { matCode: 'RM-003', ratio: 15, amtKg: 90 },
+        { matCode: 'RM-008', ratio: 5,  amtKg: 30 }, { matCode: 'RM-009', ratio: 8,  amtKg: 48 },
+      ],
+    },
+    {
+      prodCode: 'DRS-001', version: '1.0', batchKg: 300, status: 'approved',
+      ings: [
+        { matCode: 'RM-007', ratio: 20, amtKg: 60 }, { matCode: 'RM-011', ratio: 15, amtKg: 45 },
+        { matCode: 'RM-008', ratio: 30, amtKg: 90 }, { matCode: 'RM-003', ratio: 10, amtKg: 30 },
+      ],
+    },
+    {
+      prodCode: 'RTE-001', version: '1.0', batchKg: 200, status: 'approved',
+      ings: [
+        { matCode: 'RM-012', ratio: 15, amtKg: 30 }, { matCode: 'RM-005', ratio: 8,  amtKg: 16 },
+        { matCode: 'RM-001', ratio: 5,  amtKg: 10 }, { matCode: 'RM-002', ratio: 3,  amtKg: 6 },
+      ],
+    },
+    {
+      prodCode: 'RTE-002', version: '1.0', batchKg: 200, status: 'draft',
+      ings: [
+        { matCode: 'RM-012', ratio: 20, amtKg: 40 }, { matCode: 'RM-005', ratio: 6,  amtKg: 12 },
+        { matCode: 'RM-002', ratio: 3,  amtKg: 6 },
+      ],
+    },
+  ];
+  for (const rd of recipeData) {
+    const recipe = await prisma.recipe.create({
+      data: {
+        productId: prod[rd.prodCode].id, version: rd.version,
+        batchSizeKg: rd.batchKg, status: rd.status,
+        approvedById: rd.status === 'approved' ? manager.id : null,
+        approvedAt:   rd.status === 'approved' ? d('2026-02-01 10:00') : null,
         createdById: manager.id,
       },
     });
-  }
-  console.log(`✅ 출하 ${shipDefs.length}개`);
-
-  // ── 15. 설비 유지보수 (MaintenanceRecord, 10개) ────────────────────────
-  const maintDefs = [
-    { equipCode: 'TRF-001', type: 'pm',         desc: '금형 교체 및 윤활 점검',          start: d('2026-02-01 08:00'), end: d('2026-02-01 10:00'), cost: 150000 },
-    { equipCode: 'TRF-002', type: 'pm',         desc: '다이 세팅 및 클램프 점검',        start: d('2026-02-01 08:00'), end: d('2026-02-01 10:30'), cost: 120000 },
-    { equipCode: 'SPW-001', type: 'pm',         desc: '전극 교체 및 가압력 조정',        start: d('2026-02-02 08:00'), end: d('2026-02-02 09:00'), cost: 80000  },
-    { equipCode: 'CO2-001', type: 'pm',         desc: '토치 청소 및 와이어 교체',        start: d('2026-02-02 09:00'), end: d('2026-02-02 10:00'), cost: 60000  },
-    { equipCode: 'CTG-001', type: 'pm',         desc: '전착도장 필터 교체',              start: d('2026-02-03 06:00'), end: d('2026-02-03 08:00'), cost: 200000 },
-    { equipCode: 'PKB-001', type: 'pm',         desc: '조립치구 점검 및 에어실린더 교체', start: d('2026-02-04 08:00'), end: d('2026-02-04 09:30'), cost: 90000  },
-    { equipCode: 'TRF-003', type: 'corrective', desc: '슬라이드 베어링 이상음 — 교체',   start: d('2026-02-10 14:00'), end: d('2026-02-10 17:00'), cost: 350000 },
-    { equipCode: 'CO2-002', type: 'corrective', desc: '용접 토치 쇼트 — 토치 교체',      start: d('2026-02-12 09:00'), end: d('2026-02-12 11:00'), cost: 180000 },
-    { equipCode: 'SHT-001', type: 'pm',         desc: '로봇 암 윤활 및 티칭 재확인',     start: d('2026-02-15 08:00'), end: d('2026-02-15 12:00'), cost: 0      },
-    { equipCode: 'DCP-001', type: 'pm',         desc: '브레이크 패드 점검 및 오일 교환',  start: d('2026-02-18 08:00'), end: d('2026-02-18 10:00'), cost: 110000 },
-  ];
-  for (const mt of maintDefs) {
-    const exists = await prisma.maintenanceRecord.findFirst({
-      where: { equipmentId: equipMap[mt.equipCode].id, startTime: mt.start },
-    });
-    if (!exists) {
-      await prisma.maintenanceRecord.create({
-        data: {
-          equipmentId:  equipMap[mt.equipCode].id,
-          type:         mt.type,
-          description:  mt.desc,
-          technicianId: manager.id,
-          startTime:    mt.start,
-          endTime:      mt.end,
-          cost:         mt.cost,
-          nextPmDate:   new Date(mt.start.getTime() + 30 * 24 * 60 * 60 * 1000),
-        },
+    for (let si = 0; si < rd.ings.length; si++) {
+      const ing = rd.ings[si];
+      await prisma.recipeIngredient.create({
+        data: { recipeId: recipe.id, materialId: mat[ing.matCode].id, ratio: ing.ratio, amountKg: ing.amtKg, sortOrder: si + 1 },
       });
     }
   }
-  console.log(`✅ 유지보수 ${maintDefs.length}개`);
+  console.log(`✅ 배합비(Recipe) ${recipeData.length}개 + 원료상세`);
 
-  // ── 16. 설비 가동 로그 (EquipmentLog, 10개) ────────────────────────────
-  const eqLogDefs = [
-    { equipCode: 'TRF-001', logDate: d('2026-02-03'), shift: '1st', plannedMin: 480, actualMin: 475, breakdownMin: 0,  setupMin: 5,  plannedQty: 1100, actualQty: 1105, goodQty: 1100 },
-    { equipCode: 'TRF-001', logDate: d('2026-02-04'), shift: '1st', plannedMin: 480, actualMin: 470, breakdownMin: 0,  setupMin: 10, plannedQty: 1100, actualQty: 1095, goodQty: 1090 },
-    { equipCode: 'TRF-002', logDate: d('2026-02-10'), shift: '1st', plannedMin: 480, actualMin: 480, breakdownMin: 0,  setupMin: 0,  plannedQty: 750,  actualQty: 745,  goodQty: 740  },
-    { equipCode: 'TRF-002', logDate: d('2026-02-11'), shift: '1st', plannedMin: 480, actualMin: 472, breakdownMin: 0,  setupMin: 8,  plannedQty: 750,  actualQty: 748,  goodQty: 745  },
-    { equipCode: 'SHT-001', logDate: d('2026-02-17'), shift: '1st', plannedMin: 480, actualMin: 480, breakdownMin: 0,  setupMin: 0,  plannedQty: 350,  actualQty: 350,  goodQty: 348  },
-    { equipCode: 'SHT-001', logDate: d('2026-02-18'), shift: '1st', plannedMin: 480, actualMin: 480, breakdownMin: 0,  setupMin: 0,  plannedQty: 350,  actualQty: 352,  goodQty: 352  },
-    { equipCode: 'SPW-001', logDate: d('2026-02-10'), shift: '1st', plannedMin: 480, actualMin: 465, breakdownMin: 15, setupMin: 0,  plannedQty: 800,  actualQty: 775,  goodQty: 772  },
-    { equipCode: 'CO2-001', logDate: d('2026-02-03'), shift: '1st', plannedMin: 480, actualMin: 478, breakdownMin: 0,  setupMin: 2,  plannedQty: 900,  actualQty: 892,  goodQty: 890  },
-    { equipCode: 'PKB-001', logDate: d('2026-02-03'), shift: '1st', plannedMin: 480, actualMin: 480, breakdownMin: 0,  setupMin: 0,  plannedQty: 600,  actualQty: 598,  goodQty: 597  },
-    { equipCode: 'CTG-001', logDate: d('2026-02-03'), shift: '1st', plannedMin: 480, actualMin: 480, breakdownMin: 0,  setupMin: 0,  plannedQty: 1500, actualQty: 1498, goodQty: 1495 },
+  // ── 18. HACCP 계획 (10개) ─────────────────────────────────────────────────
+  const haccpData = [
+    { ccpNo: 'CCP-1',  hazType: 'biological', procCode: 'P-SAU001-030', hazDesc: '살균 온도 미달 시 병원성 미생물(살모넬라, 대장균) 잔존',    limit: '85℃ 이상 / 30분 이상',         freq: '매 배치 살균 시작·종료 온도 기록', ca: '온도 미달 시 재살균 후 미생물 검사', vm: '온도기록지 일 1회 확인 / 월 1회 미생물 검사' },
+    { ccpNo: 'CCP-2',  hazType: 'physical',   procCode: 'P-SAU001-060', hazDesc: '금속 이물 혼입 (장비 파손, 원료 혼입)',                      limit: 'Fe 1.5mm / SUS 2.0mm 이하',    freq: '전 제품 금속검출기 통과 (연속)',   ca: '검출 시 해당 LOT 격리 후 전수 재검사', vm: '1시간마다 테스트피스 통과 확인' },
+    { ccpNo: 'CCP-3',  hazType: 'biological', procCode: 'P-RTE001-040', hazDesc: '레토르트 살균 부족 시 내열성 아포 잔존 (보툴리눔균)',          limit: '121℃ / 40분 이상 (F0 ≥ 4.0)', freq: '매 배치 온도·시간·압력 자동 기록', ca: '조건 미달 시 재살균 또는 폐기',      vm: 'F0 값 자동계산 / 월 1회 무균시험' },
+    { ccpNo: 'CCP-4',  hazType: 'chemical',   procCode: 'P-SRC001-020', hazDesc: '알레르기 유발물질 교차 오염 (대두, 밀, 우유)',                 limit: '교차오염 기준 10ppm 이하',        freq: '품목 변경 시 CIP 세척 완료 확인', ca: '세척 부적합 시 재세척 후 스왑 테스트', vm: '스왑 테스트 기록 / 분기 1회 정밀 분석' },
+    { ccpNo: 'CCP-5',  hazType: 'biological', procCode: 'P-SRC003-030', hazDesc: '간장 UHT 살균 불충분으로 인한 미생물 오염',                   limit: '135℃ / 2초 이상 (UHT)',         freq: '연속 온도 모니터링 (자동기록)',    ca: '온도 이탈 시 자동 라인 정지 및 재살균',vm: '월 1회 무균시험 / 일 1회 기록 확인' },
+    { ccpNo: 'CCP-6',  hazType: 'physical',   procCode: 'P-SRC003-060', hazDesc: 'X-RAY 이물 검출 (유리, 골판지, 결석 등)',                     limit: '최소 검출 감도 이상 이물 전량 제거', freq: '전 제품 X-RAY 통과',             ca: '검출 시 해당 LOT 격리 및 전수 재검사', vm: '시간당 테스트피스 확인' },
+    { ccpNo: 'CCP-7',  hazType: 'biological', procCode: 'P-SAU001-030', hazDesc: '냉각 공정 불충분으로 인한 미생물 재증식',                      limit: '냉각 후 10℃ 이하 30분 내 달성', freq: '냉각 종료 후 온도 측정 기록',     ca: '기준 미달 시 재냉각 또는 폐기',       vm: '일 1회 냉각 온도 기록 확인' },
+    { ccpNo: 'CCP-8',  hazType: 'chemical',   procCode: 'P-SRC001-020', hazDesc: '세척제(CIP) 잔류로 인한 화학적 오염',                         limit: '잔류 세척제 10ppm 이하',         freq: '배치 시작 전 린스 수질 확인',     ca: '기준 초과 시 재린스 후 재검사',        vm: '매 배치 린스 pH 및 전기전도도 확인' },
+    { ccpNo: 'CCP-9',  hazType: 'biological', procCode: 'P-SAU001-050', hazDesc: '충전 공정 밀봉 불량으로 인한 이차 오염',                       limit: '진공도 -0.08MPa 이상',           freq: '충전 후 밀봉 검사 (5분마다)',     ca: '밀봉 불량 시 해당 LOT 전수 검사',     vm: '일 2회 밀봉 강도 테스트' },
+    { ccpNo: 'CCP-10', hazType: 'physical',   procCode: 'P-RTE001-060', hazDesc: '파우치 레토르트 이물 (잔류 골판지, 플라스틱)',                  limit: '최소 검출 감도 이상 이물 전량 제거', freq: '전 제품 금속검출 통과',          ca: '검출 시 해당 LOT 격리',               vm: '1시간마다 테스트피스 확인' },
   ];
-  for (const el of eqLogDefs) {
-    const exists = await prisma.equipmentLog.findFirst({
-      where: { equipmentId: equipMap[el.equipCode].id, logDate: el.logDate, shift: el.shift },
+  const haccpMap = {};
+  for (const hp of haccpData) {
+    const created = await prisma.haccpPlan.create({
+      data: {
+        ccpNo: hp.ccpNo, hazardType: hp.hazType, processCode: hp.procCode,
+        hazardDesc: hp.hazDesc, criticalLimit: hp.limit, monitoringFreq: hp.freq,
+        correctiveAction: hp.ca, verifyMethod: hp.vm,
+        status: 'active', effectiveDate: d('2026-01-01'), createdById: manager.id,
+      },
     });
-    if (!exists) {
-      await prisma.equipmentLog.create({
-        data: {
-          equipmentId:   equipMap[el.equipCode].id,
-          logDate:       el.logDate,
-          shift:         el.shift,
-          plannedTimeMin: el.plannedMin,
-          actualTimeMin:  el.actualMin,
-          breakdownMin:   el.breakdownMin,
-          setupMin:       el.setupMin,
-          plannedQty:     el.plannedQty,
-          actualQty:      el.actualQty,
-          goodQty:        el.goodQty,
-        },
-      });
-    }
+    haccpMap[hp.ccpNo] = created;
   }
-  console.log(`✅ 설비 가동 로그 ${eqLogDefs.length}개`);
+  console.log(`✅ HACCP 계획 ${haccpData.length}개`);
 
-  // ── 17. LOT 추적 (LotTraceability, 10개) ──────────────────────────────
-  const lotDefs = [
-    { lotNo: 'LOT-BRK001-2602031', matCode: 'MAT-001', matLot: 'ML-SPCC-2601001', woNo: 'WO-20260201-001', prodCode: 'BRK-001', qty: 1240, status: 'shipped'   },
-    { lotNo: 'LOT-BRK001-2602041', matCode: 'MAT-001', matLot: 'ML-SPCC-2601001', woNo: 'WO-20260201-001', prodCode: 'BRK-001', qty: 1248, status: 'shipped'   },
-    { lotNo: 'LOT-BRK002-2602031', matCode: 'MAT-001', matLot: 'ML-SPCC-2601001', woNo: 'WO-20260201-002', prodCode: 'BRK-002', qty: 1246, status: 'shipped'   },
-    { lotNo: 'LOT-BRK002-2602041', matCode: 'MAT-001', matLot: 'ML-SPCC-2601001', woNo: 'WO-20260201-002', prodCode: 'BRK-002', qty: 1246, status: 'shipped'   },
-    { lotNo: 'LOT-BRK003-2602101', matCode: 'MAT-002', matLot: 'ML-SPCC-2601002', woNo: 'WO-20260201-003', prodCode: 'BRK-003', qty: 490,  status: 'shipped'   },
-    { lotNo: 'LOT-BRK003-2602111', matCode: 'MAT-002', matLot: 'ML-SPCC-2601002', woNo: 'WO-20260201-003', prodCode: 'BRK-003', qty: 495,  status: 'available' },
-    { lotNo: 'LOT-BRK004-2602101', matCode: 'MAT-002', matLot: 'ML-SPCC-2601002', woNo: 'WO-20260201-004', prodCode: 'BRK-004', qty: 356,  status: 'wip'       },
-    { lotNo: 'LOT-BRK004-2602111', matCode: 'MAT-002', matLot: 'ML-SPCC-2601002', woNo: 'WO-20260201-004', prodCode: 'BRK-004', qty: 358,  status: 'wip'       },
-    { lotNo: 'LOT-BRK005-2602171', matCode: 'MAT-003', matLot: 'ML-SPHC-2601001', woNo: 'WO-20260201-005', prodCode: 'BRK-005', qty: 345,  status: 'wip'       },
-    { lotNo: 'LOT-BRK005-2602181', matCode: 'MAT-003', matLot: 'ML-SPHC-2601001', woNo: 'WO-20260201-005', prodCode: 'BRK-005', qty: 350,  status: 'wip'       },
+  // ── 19. CCP 모니터링 (10개) ───────────────────────────────────────────────
+  const ccpMonData = [
+    { ccpNo: 'CCP-1', val: '87.2℃ / 32min',             result: 'pass', at: d('2026-02-03 10:30'), lot: 'LOT-SAU001-260203001', note: null },
+    { ccpNo: 'CCP-1', val: '83.5℃ / 28min',             result: 'fail', at: d('2026-02-05 10:40'), lot: 'LOT-SAU001-260205001', note: '온도 미달 — 재살균 후 합격' },
+    { ccpNo: 'CCP-1', val: '88.1℃ / 35min',             result: 'pass', at: d('2026-02-10 10:20'), lot: 'LOT-SAU001-260210001', note: null },
+    { ccpNo: 'CCP-2', val: 'Fe 0.8mm 검출 없음',          result: 'pass', at: d('2026-02-03 14:00'), lot: 'LOT-SRC001-260203001', note: null },
+    { ccpNo: 'CCP-2', val: 'SUS 1.2mm 검출',             result: 'fail', at: d('2026-02-14 14:30'), lot: 'LOT-SAU001-260214001', note: 'LOT 격리 후 전수 재검사 — 이물 제거 확인' },
+    { ccpNo: 'CCP-3', val: '121.5℃ / 42min / F0=4.8',   result: 'pass', at: d('2026-02-17 11:00'), lot: 'LOT-RTE001-260217001', note: null },
+    { ccpNo: 'CCP-4', val: '스왑 테스트 < 5ppm',          result: 'pass', at: d('2026-02-03 07:00'), lot: null,                  note: null },
+    { ccpNo: 'CCP-5', val: '136.2℃ / 2.1초',            result: 'pass', at: d('2026-02-06 09:30'), lot: 'LOT-SRC003-260206001', note: null },
+    { ccpNo: 'CCP-6', val: 'X-RAY 이상 없음',             result: 'pass', at: d('2026-02-06 14:00'), lot: 'LOT-SRC003-260206001', note: null },
+    { ccpNo: 'CCP-9', val: '진공도 -0.085MPa',            result: 'pass', at: d('2026-02-03 15:00'), lot: 'LOT-SAU001-260203001', note: null },
   ];
-  for (const lot of lotDefs) {
-    await prisma.lotTraceability.upsert({
-      where: { lotNo: lot.lotNo },
-      update: {},
-      create: {
-        lotNo:       lot.lotNo,
-        materialId:  matMap[lot.matCode].id,
-        materialLot: lot.matLot,
-        workOrderId: woMap[lot.woNo].id,
-        productId:   prodMap[lot.prodCode].id,
-        qty:         lot.qty,
-        status:      lot.status,
+  for (const cm of ccpMonData) {
+    const plan = haccpMap[cm.ccpNo];
+    if (!plan) continue;
+    await prisma.ccpMonitoring.create({
+      data: {
+        haccpPlanId: plan.id, measuredValue: cm.val, result: cm.result,
+        monitoredAt: cm.at, lotNo: cm.lot, deviationNote: cm.note, operatorId: operator1.id,
       },
     });
   }
-  console.log(`✅ LOT 추적 ${lotDefs.length}개`);
+  console.log(`✅ CCP 모니터링 ${ccpMonData.length}개`);
 
-  // ── 18. Sequence 초기화 ────────────────────────────────────────────────
-  const seqDate = '20260221';
-  const seqData = [
-    { prefix: 'WO',  currentVal: 10, lastDate: '20260201' },
-    { prefix: 'SO',  currentVal: 10, lastDate: '20260201' },
-    { prefix: 'SHP', currentVal: 10, lastDate: '20260206' },
-    { prefix: 'NCR', currentVal: 10, lastDate: '20260220' },
+  // ── 20. 위생점검 (10개) ───────────────────────────────────────────────────
+  const hygieneData = [
+    { date: d('2026-02-03'), shift: '1st', area: 'production',  result: 'pass',             items: { '바닥청결': 'pass', '작업대청결': 'pass', '배수구위생': 'pass', '벽면상태': 'pass' }, failItems: null,             ca: null },
+    { date: d('2026-02-03'), shift: '1st', area: 'equipment',   result: 'pass',             items: { '배합기세척': 'pass', '살균기점검': 'pass', '충전기위생': 'pass' }, failItems: null,             ca: null },
+    { date: d('2026-02-03'), shift: '1st', area: 'personnel',   result: 'pass',             items: { '위생복착용': 'pass', '손세척확인': 'pass', '건강상태': 'pass' }, failItems: null,             ca: null },
+    { date: d('2026-02-10'), shift: '1st', area: 'production',  result: 'conditional_pass', items: { '바닥청결': 'pass', '작업대청결': 'pass', '배수구위생': 'fail', '벽면상태': 'pass' }, failItems: '배수구위생',  ca: '배수구 트랩 세척 및 소독 완료' },
+    { date: d('2026-02-10'), shift: '1st', area: 'storage',     result: 'pass',             items: { '냉장온도': 'pass', '냉동온도': 'pass', '정리정돈': 'pass', '유통기한관리': 'pass' }, failItems: null,         ca: null },
+    { date: d('2026-02-14'), shift: '2nd', area: 'production',  result: 'fail',             items: { '바닥청결': 'fail', '작업대청결': 'fail', '배수구위생': 'pass', '벽면상태': 'pass' }, failItems: '바닥청결, 작업대청결', ca: '2교대 교대 시 청소 강화 — 당일 재점검 합격' },
+    { date: d('2026-02-14'), shift: '1st', area: 'restroom',    result: 'pass',             items: { '변기위생': 'pass', '세면대': 'pass', '손소독제비치': 'pass' }, failItems: null,             ca: null },
+    { date: d('2026-02-17'), shift: '1st', area: 'production',  result: 'pass',             items: { '바닥청결': 'pass', '작업대청결': 'pass', '배수구위생': 'pass', '벽면상태': 'pass' }, failItems: null,             ca: null },
+    { date: d('2026-02-17'), shift: '1st', area: 'equipment',   result: 'pass',             items: { '배합기세척': 'pass', '살균기점검': 'pass', '레토르트위생': 'pass' }, failItems: null,             ca: null },
+    { date: d('2026-02-20'), shift: '1st', area: 'production',  result: 'pass',             items: { '바닥청결': 'pass', '작업대청결': 'pass', '배수구위생': 'pass', '벽면상태': 'pass' }, failItems: null,             ca: null },
   ];
-  for (const s of seqData) {
+  for (const hg of hygieneData) {
+    await prisma.hygieneCheck.create({
+      data: {
+        checkDate: hg.date, shift: hg.shift, area: hg.area,
+        checkedById: qc1.id, items: JSON.stringify(hg.items),
+        result: hg.result, failItems: hg.failItems, correctiveAction: hg.ca,
+      },
+    });
+  }
+  console.log(`✅ 위생점검 ${hygieneData.length}개`);
+
+  // ── 21. 이물검출 (10개) ───────────────────────────────────────────────────
+  const foreignData = [
+    { no: 'FB-20260214-001', at: d('2026-02-14 14:30'), lot: 'LOT-SAU001-260214001', prodCode: 'SAU-001', point: '금속검출기 #1 (MTL-001)', type: 'metal',   size: '1.2mm', disp: 'rework', cause: '배합기 교반 날개 마모 조각',    ca: '교반 날개 교체 후 전수 재검사', affQty: 120, status: 'closed' },
+    { no: 'FB-20260218-001', at: d('2026-02-18 11:00'), lot: 'LOT-SRC003-260218001', prodCode: 'SRC-003', point: 'X-RAY 이물검출기 (XRY-001)', type: 'glass',   size: '0.8mm', disp: 'scrap',  cause: '유리병 파손 조각 혼입',          ca: '해당 LOT 전량 폐기 / 유리병 입고검사 강화', affQty: 50,  status: 'closed' },
+    { no: 'FB-20260220-001', at: d('2026-02-20 09:15'), lot: 'LOT-RTE001-260220001', prodCode: 'RTE-001', point: '육안검사 (포장 전)',           type: 'plastic', size: '3mm',   disp: 'rework', cause: '포장재 절단 부스러기',           ca: '포장기 절단 칼날 점검 / 방지 가이드 설치', affQty: 30,  status: 'open' },
+    { no: 'FB-20260205-001', at: d('2026-02-05 15:00'), lot: 'LOT-SRC001-260205001', prodCode: 'SRC-001', point: '금속검출기 #2 (MTL-002)',     type: 'metal',   size: '0.9mm', disp: 'rework', cause: '계량도구 파편',                  ca: '계량도구 육안점검 강화', affQty: 80,  status: 'closed' },
+    { no: 'FB-20260208-001', at: d('2026-02-08 11:30'), lot: 'LOT-DRS001-260208001', prodCode: 'DRS-001', point: '금속검출기 #1 (MTL-001)',     type: 'metal',   size: '1.5mm', disp: 'scrap',  cause: '참깨 원료 중 혼입 가능성',       ca: '원료 공급사 클레임 및 전수 금속검출', affQty: 45,  status: 'closed' },
+    { no: 'FB-20260210-001', at: d('2026-02-10 14:45'), lot: null,                    prodCode: null,       point: '육안검사 (라벨링 공정)',       type: 'rubber',  size: '2mm',   disp: 'rework', cause: '고무장갑 절단 조각',             ca: '고무장갑 착용 현황 점검 / 색상 고무장갑 도입', affQty: 20,  status: 'closed' },
+    { no: 'FB-20260212-001', at: d('2026-02-12 10:00'), lot: 'LOT-SAU002-260212001', prodCode: 'SAU-002', point: 'X-RAY 이물검출기 (XRY-001)', type: 'metal',   size: '1.0mm', disp: 'rework', cause: '데리야끼 소스 원료 내 혼입',     ca: 'X-RAY 감도 조정 후 전수 재검사', affQty: 60,  status: 'in_review' },
+    { no: 'FB-20260215-001', at: d('2026-02-15 09:00'), lot: 'LOT-SRC003-260215001', prodCode: 'SRC-003', point: '금속검출기 #1 (MTL-001)',     type: 'metal',   size: '2.1mm', disp: 'scrap',  cause: '펌프 임펠러 마모',               ca: '펌프 분해점검 및 임펠러 교체', affQty: 200, status: 'closed' },
+    { no: 'FB-20260217-001', at: d('2026-02-17 13:30'), lot: 'LOT-RTE001-260217001', prodCode: 'RTE-001', point: '육안검사 (레토르트 후)',       type: 'plastic', size: '1.5mm', disp: 'rework', cause: '파우치 실링 부산물',             ca: '파우치 실링 조건 재설정', affQty: 15,  status: 'open' },
+    { no: 'FB-20260221-001', at: d('2026-02-21 08:30'), lot: 'LOT-SRC001-260221001', prodCode: 'SRC-001', point: 'X-RAY 이물검출기 (XRY-001)', type: 'glass',   size: '0.5mm', disp: 'scrap',  cause: '혼합탱크 시창 유리 파손',        ca: '시창 교체 및 전수 X-RAY 검사', affQty: 300, status: 'in_review' },
+  ];
+  for (const fb of foreignData) {
+    await prisma.foreignBodyReport.create({
+      data: {
+        reportNo: fb.no, detectedAt: fb.at, lotNo: fb.lot,
+        productId: fb.prodCode ? prod[fb.prodCode]?.id ?? null : null,
+        detectionPoint: fb.point, foreignType: fb.type, size: fb.size,
+        disposition: fb.disp, rootCause: fb.cause, correctiveAction: fb.ca,
+        affectedQty: fb.affQty, reportedById: qc1.id, status: fb.status,
+      },
+    });
+  }
+  console.log(`✅ 이물검출 ${foreignData.length}개`);
+
+  // ── Sequence 초기화 ──────────────────────────────────────────────────────
+  const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  for (const prefix of ['WO', 'SO', 'SHP', 'NCR']) {
     await prisma.sequence.upsert({
-      where: { prefix: s.prefix },
-      update: {},
-      create: s,
+      where: { prefix },
+      update: { currentVal: 10, lastDate: today },
+      create: { prefix, currentVal: 10, lastDate: today },
     });
   }
   console.log(`✅ Sequence 초기화 완료`);
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // ── 식품 전용 데모 데이터 ────────────────────────────────────────────────
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  console.log('\n🍽️  식품 전용 데이터 입력 시작...\n');
-
-  // ── 알레르기 코드 마스터 (식품위생법 21종 중 주요 항목) ──────────────────
-  const allergenDefs = [
-    { code: 'ALG-001', name: '대두(콩)',      nameEn: 'Soybean' },
-    { code: 'ALG-002', name: '밀',            nameEn: 'Wheat' },
-    { code: 'ALG-003', name: '우유',          nameEn: 'Milk' },
-    { code: 'ALG-004', name: '계란',          nameEn: 'Egg' },
-    { code: 'ALG-005', name: '땅콩',          nameEn: 'Peanut' },
-    { code: 'ALG-006', name: '새우',          nameEn: 'Shrimp' },
-    { code: 'ALG-007', name: '게',            nameEn: 'Crab' },
-    { code: 'ALG-008', name: '돼지고기',      nameEn: 'Pork' },
-    { code: 'ALG-009', name: '복숭아',        nameEn: 'Peach' },
-    { code: 'ALG-010', name: '토마토',        nameEn: 'Tomato' },
-    { code: 'ALG-011', name: '호두',          nameEn: 'Walnut' },
-    { code: 'ALG-012', name: '닭고기',        nameEn: 'Chicken' },
-    { code: 'ALG-013', name: '쇠고기',        nameEn: 'Beef' },
-    { code: 'ALG-014', name: '오징어',        nameEn: 'Squid' },
-    { code: 'ALG-015', name: '조개류',        nameEn: 'Shellfish' },
-  ];
-  for (const a of allergenDefs) {
-    await prisma.allergenCode.upsert({
-      where: { code: a.code },
-      update: {},
-      create: a,
-    });
-  }
-  console.log(`✅ 알레르기 코드 ${allergenDefs.length}개`);
-
-  // ── 배합비 (Recipe) + 원료 상세 ────────────────────────────────────────
-  // 배합비는 seed-kwangsung에서 만든 제품·원료 참조
-  const allProductsFull = await prisma.product.findMany();
-  const allMaterialsFull = await prisma.material.findMany();
-  const prodMapFull = Object.fromEntries(allProductsFull.map(p => [p.code, p]));
-  const matMapFull = Object.fromEntries(allMaterialsFull.map(m => [m.code, m]));
-
-  const recipeDefs = [
-    {
-      prodCode: 'SRC-001', version: '1.0', batchSizeKg: 500, status: 'approved',
-      ingredients: [
-        { matCode: 'RM-001', ratio: 30, amountKg: 150 },  // 고추가루
-        { matCode: 'RM-002', ratio: 8,  amountKg: 40 },   // 정제염
-        { matCode: 'RM-003', ratio: 12, amountKg: 60 },   // 설탕
-        { matCode: 'RM-010', ratio: 25, amountKg: 125 },  // 물엿
-        { matCode: 'RM-013', ratio: 5,  amountKg: 25 },   // 고추씨
-        { matCode: 'RM-009', ratio: 10, amountKg: 50 },   // 전분
-      ],
-    },
-    {
-      prodCode: 'SAU-001', version: '1.0', batchSizeKg: 1000, status: 'approved',
-      ingredients: [
-        { matCode: 'RM-004', ratio: 25, amountKg: 250 },  // 간장
-        { matCode: 'RM-003', ratio: 15, amountKg: 150 },  // 설탕
-        { matCode: 'RM-005', ratio: 8,  amountKg: 80 },   // 마늘
-        { matCode: 'RM-006', ratio: 3,  amountKg: 30 },   // 생강
-        { matCode: 'RM-007', ratio: 5,  amountKg: 50 },   // 참기름
-        { matCode: 'RM-014', ratio: 4,  amountKg: 40 },   // 양파분말
-        { matCode: 'RM-011', ratio: 3,  amountKg: 30 },   // 참깨
-      ],
-    },
-    {
-      prodCode: 'SRC-002', version: '1.0', batchSizeKg: 500, status: 'approved',
-      ingredients: [
-        { matCode: 'RM-012', ratio: 50, amountKg: 250 },  // 된장 원액
-        { matCode: 'RM-002', ratio: 10, amountKg: 50 },   // 정제염
-        { matCode: 'RM-005', ratio: 8,  amountKg: 40 },   // 마늘
-        { matCode: 'RM-001', ratio: 5,  amountKg: 25 },   // 고추가루
-      ],
-    },
-    {
-      prodCode: 'SRC-003', version: '2.0', batchSizeKg: 2000, status: 'approved',
-      ingredients: [
-        { matCode: 'RM-004', ratio: 60, amountKg: 1200 },  // 간장 원액
-        { matCode: 'RM-002', ratio: 15, amountKg: 300 },   // 정제염
-        { matCode: 'RM-003', ratio: 10, amountKg: 200 },   // 설탕
-      ],
-    },
-    {
-      prodCode: 'RTE-001', version: '1.0', batchSizeKg: 200, status: 'approved',
-      ingredients: [
-        { matCode: 'RM-012', ratio: 15, amountKg: 30 },   // 된장
-        { matCode: 'RM-005', ratio: 8,  amountKg: 16 },   // 마늘
-        { matCode: 'RM-001', ratio: 5,  amountKg: 10 },   // 고추가루
-        { matCode: 'RM-002', ratio: 3,  amountKg: 6 },    // 정제염
-      ],
-    },
-    {
-      prodCode: 'DRS-001', version: '1.0', batchSizeKg: 300, status: 'approved',
-      ingredients: [
-        { matCode: 'RM-007', ratio: 20, amountKg: 60 },   // 참기름
-        { matCode: 'RM-011', ratio: 15, amountKg: 45 },   // 참깨
-        { matCode: 'RM-008', ratio: 30, amountKg: 90 },   // 식용유
-        { matCode: 'RM-003', ratio: 10, amountKg: 30 },   // 설탕
-      ],
-    },
-  ];
-
-  for (const rd of recipeDefs) {
-    const product = prodMapFull[rd.prodCode];
-    if (!product) continue;
-
-    const existing = await prisma.recipe.findFirst({
-      where: { productId: product.id, version: rd.version },
-    });
-
-    let recipeId;
-    if (!existing) {
-      const recipe = await prisma.recipe.create({
-        data: {
-          productId: product.id,
-          version: rd.version,
-          batchSizeKg: rd.batchSizeKg,
-          status: rd.status,
-          approvedById: rd.status === 'approved' ? manager.id : null,
-          approvedAt: rd.status === 'approved' ? d('2026-02-01 10:00') : null,
-          createdById: manager.id,
-        },
-      });
-      recipeId = recipe.id;
-    } else {
-      recipeId = existing.id;
-    }
-
-    // 원료 상세
-    for (let si = 0; si < rd.ingredients.length; si++) {
-      const ing = rd.ingredients[si];
-      const material = matMapFull[ing.matCode];
-      if (!material) continue;
-      const existsIng = await prisma.recipeIngredient.findFirst({
-        where: { recipeId, materialId: material.id },
-      });
-      if (!existsIng) {
-        await prisma.recipeIngredient.create({
-          data: {
-            recipeId,
-            materialId: material.id,
-            ratio: ing.ratio,
-            amountKg: ing.amountKg,
-            sortOrder: si + 1,
-          },
-        });
-      }
-    }
-  }
-  console.log(`✅ 배합비(Recipe) ${recipeDefs.length}개 + 원료상세`);
-
-  // ── HACCP 계획 ──────────────────────────────────────────────────────────
-  const haccpDefs = [
-    {
-      ccpNo: 'CCP-1', hazardType: 'biological', processCode: 'P-SAU001-030',
-      hazardDesc: '살균 공정 온도 미달 시 병원성 미생물(살모넬라, 대장균) 잔존 위험',
-      criticalLimit: '85℃ 이상 / 30분 이상',
-      monitoringFreq: '매 배치 살균 시작·종료 시점 온도 기록',
-      correctiveAction: '온도 미달 시 재살균 후 미생물 검사 실시',
-      verifyMethod: '온도기록지 일일 확인 / 월 1회 미생물 검사',
-      status: 'active',
-    },
-    {
-      ccpNo: 'CCP-2', hazardType: 'physical', processCode: 'P-SAU001-060',
-      hazardDesc: '금속 이물 혼입 (장비 파손, 원료 혼입)',
-      criticalLimit: 'Fe 1.5mm / SUS 2.0mm 이하',
-      monitoringFreq: '전 제품 금속검출기 통과 (연속)',
-      correctiveAction: '검출 시 해당 LOT 격리 후 전수 재검사',
-      verifyMethod: '1시간마다 테스트피스 통과 확인',
-      status: 'active',
-    },
-    {
-      ccpNo: 'CCP-3', hazardType: 'biological', processCode: 'P-RTE001-040',
-      hazardDesc: '레토르트 살균 부족 시 내열성 아포 잔존 (보툴리눔균 등)',
-      criticalLimit: '121℃ / 40분 이상 (F0 ≥ 4.0)',
-      monitoringFreq: '매 배치 온도·시간·압력 자동 기록',
-      correctiveAction: '조건 미달 시 재살균 또는 폐기',
-      verifyMethod: 'F0 값 자동계산 확인 / 월 1회 무균시험',
-      status: 'active',
-    },
-    {
-      ccpNo: 'CCP-4', hazardType: 'chemical', processCode: 'P-SRC001-020',
-      hazardDesc: '알레르기 유발물질 교차 오염 (밀, 대두, 우유)',
-      criticalLimit: '제조라인 교차오염 기준 10ppm 이하',
-      monitoringFreq: '품목 변경 시 CIP 세척 완료 확인',
-      correctiveAction: '세척 부적합 시 재세척 후 스왑 테스트',
-      verifyMethod: '스왑 테스트 기록 확인 / 분기 1회 정밀 분석',
-      status: 'active',
-    },
-    {
-      ccpNo: 'CCP-5', hazardType: 'biological', processCode: 'P-SRC003-030',
-      hazardDesc: '간장 UHT 살균 불충분으로 인한 미생물 오염',
-      criticalLimit: '135℃ / 2초 이상 (UHT)',
-      monitoringFreq: '연속 온도 모니터링 (자동기록)',
-      correctiveAction: '온도 이탈 시 자동 라인 정지 및 재살균',
-      verifyMethod: '월 1회 무균시험 / 일 1회 기록 확인',
-      status: 'active',
-    },
-  ];
-
-  const haccpMap = {};
-  for (const hp of haccpDefs) {
-    const existing = await prisma.haccpPlan.findUnique({ where: { ccpNo: hp.ccpNo } });
-    if (!existing) {
-      const created = await prisma.haccpPlan.create({
-        data: {
-          ccpNo: hp.ccpNo,
-          hazardType: hp.hazardType,
-          processCode: hp.processCode,
-          hazardDesc: hp.hazardDesc,
-          criticalLimit: hp.criticalLimit,
-          monitoringFreq: hp.monitoringFreq,
-          correctiveAction: hp.correctiveAction,
-          verifyMethod: hp.verifyMethod,
-          status: hp.status,
-          effectiveDate: d('2026-01-01'),
-          createdById: manager.id,
-        },
-      });
-      haccpMap[hp.ccpNo] = created;
-    } else {
-      haccpMap[hp.ccpNo] = existing;
-    }
-  }
-  console.log(`✅ HACCP 계획 ${haccpDefs.length}개`);
-
-  // ── CCP 모니터링 기록 ──────────────────────────────────────────────────
-  const ccpMonDefs = [
-    { ccpNo: 'CCP-1', measuredValue: '87.2℃ / 32min', result: 'pass', monitoredAt: d('2026-02-10 10:30'), lotNo: 'LOT-SAU001-2602101' },
-    { ccpNo: 'CCP-1', measuredValue: '86.8℃ / 31min', result: 'pass', monitoredAt: d('2026-02-11 10:25'), lotNo: 'LOT-SAU001-2602111' },
-    { ccpNo: 'CCP-1', measuredValue: '83.5℃ / 28min', result: 'fail', monitoredAt: d('2026-02-12 10:40'), lotNo: 'LOT-SAU001-2602121', deviationNote: '온도 미달 — 재살균 처리 후 합격' },
-    { ccpNo: 'CCP-1', measuredValue: '88.1℃ / 35min', result: 'pass', monitoredAt: d('2026-02-13 10:20'), lotNo: 'LOT-SAU001-2602131' },
-    { ccpNo: 'CCP-2', measuredValue: 'Fe 0.8mm 검출 없음', result: 'pass', monitoredAt: d('2026-02-10 14:00'), lotNo: 'LOT-SAU001-2602101' },
-    { ccpNo: 'CCP-2', measuredValue: 'Fe 0.8mm 검출 없음', result: 'pass', monitoredAt: d('2026-02-11 14:10'), lotNo: 'LOT-SAU001-2602111' },
-    { ccpNo: 'CCP-2', measuredValue: 'SUS 1.2mm 검출', result: 'fail', monitoredAt: d('2026-02-14 14:30'), lotNo: 'LOT-SAU001-2602141', deviationNote: '해당 LOT 격리 후 전수 재검사 — 이물 제거 확인' },
-    { ccpNo: 'CCP-3', measuredValue: '121.5℃ / 42min / F0=4.8', result: 'pass', monitoredAt: d('2026-02-15 11:00'), lotNo: 'LOT-RTE001-2602151' },
-    { ccpNo: 'CCP-3', measuredValue: '121.2℃ / 41min / F0=4.5', result: 'pass', monitoredAt: d('2026-02-16 11:10'), lotNo: 'LOT-RTE001-2602161' },
-    { ccpNo: 'CCP-4', measuredValue: '스왑 테스트 < 5ppm', result: 'pass', monitoredAt: d('2026-02-10 07:00'), lotNo: null },
-    { ccpNo: 'CCP-4', measuredValue: '스왑 테스트 < 5ppm', result: 'pass', monitoredAt: d('2026-02-17 07:00'), lotNo: null },
-    { ccpNo: 'CCP-5', measuredValue: '136.2℃ / 2.1초', result: 'pass', monitoredAt: d('2026-02-18 09:30'), lotNo: 'LOT-SRC003-2602181' },
-  ];
-
-  for (const cm of ccpMonDefs) {
-    const plan = haccpMap[cm.ccpNo];
-    if (!plan) continue;
-    const exists = await prisma.ccpMonitoring.findFirst({
-      where: { haccpPlanId: plan.id, monitoredAt: cm.monitoredAt },
-    });
-    if (!exists) {
-      await prisma.ccpMonitoring.create({
-        data: {
-          haccpPlanId: plan.id,
-          measuredValue: cm.measuredValue,
-          result: cm.result,
-          monitoredAt: cm.monitoredAt,
-          lotNo: cm.lotNo,
-          deviationNote: cm.deviationNote ?? null,
-          operatorId: operator1.id,
-        },
-      });
-    }
-  }
-  console.log(`✅ CCP 모니터링 ${ccpMonDefs.length}개`);
-
-  // ── 위생점검 기록 ──────────────────────────────────────────────────────
-  const hygieneDefs = [
-    { checkDate: d('2026-02-03'), shift: '1st', area: 'production', result: 'pass',
-      items: JSON.stringify({ '바닥청결': 'pass', '벽면상태': 'pass', '배수구위생': 'pass', '작업대청결': 'pass' }),
-      failItems: null, correctiveAction: null },
-    { checkDate: d('2026-02-03'), shift: '1st', area: 'equipment', result: 'pass',
-      items: JSON.stringify({ '배합기세척': 'pass', '살균기점검': 'pass', '충전기위생': 'pass' }),
-      failItems: null, correctiveAction: null },
-    { checkDate: d('2026-02-03'), shift: '1st', area: 'personnel', result: 'pass',
-      items: JSON.stringify({ '위생복착용': 'pass', '손세척확인': 'pass', '건강상태': 'pass' }),
-      failItems: null, correctiveAction: null },
-    { checkDate: d('2026-02-10'), shift: '1st', area: 'production', result: 'conditional_pass',
-      items: JSON.stringify({ '바닥청결': 'pass', '벽면상태': 'pass', '배수구위생': 'fail', '작업대청결': 'pass' }),
-      failItems: '배수구위생', correctiveAction: '배수구 트랩 세척 및 소독 완료' },
-    { checkDate: d('2026-02-10'), shift: '1st', area: 'storage', result: 'pass',
-      items: JSON.stringify({ '냉장온도': 'pass', '냉동온도': 'pass', '정리정돈': 'pass', '유통기한관리': 'pass' }),
-      failItems: null, correctiveAction: null },
-    { checkDate: d('2026-02-10'), shift: '1st', area: 'equipment', result: 'pass',
-      items: JSON.stringify({ '배합기세척': 'pass', '살균기점검': 'pass', '충전기위생': 'pass' }),
-      failItems: null, correctiveAction: null },
-    { checkDate: d('2026-02-17'), shift: '1st', area: 'production', result: 'pass',
-      items: JSON.stringify({ '바닥청결': 'pass', '벽면상태': 'pass', '배수구위생': 'pass', '작업대청결': 'pass' }),
-      failItems: null, correctiveAction: null },
-    { checkDate: d('2026-02-17'), shift: '1st', area: 'restroom', result: 'pass',
-      items: JSON.stringify({ '변기위생': 'pass', '세면대': 'pass', '손소독제비치': 'pass' }),
-      failItems: null, correctiveAction: null },
-    { checkDate: d('2026-02-17'), shift: '2nd', area: 'production', result: 'fail',
-      items: JSON.stringify({ '바닥청결': 'fail', '벽면상태': 'pass', '배수구위생': 'pass', '작업대청결': 'fail' }),
-      failItems: '바닥청결, 작업대청결', correctiveAction: '2교대 교대 시 청소 강화 지시 — 당일 재점검 합격' },
-    { checkDate: d('2026-02-20'), shift: '1st', area: 'production', result: 'pass',
-      items: JSON.stringify({ '바닥청결': 'pass', '벽면상태': 'pass', '배수구위생': 'pass', '작업대청결': 'pass' }),
-      failItems: null, correctiveAction: null },
-  ];
-
-  for (const hg of hygieneDefs) {
-    const exists = await prisma.hygieneCheck.findFirst({
-      where: { checkDate: hg.checkDate, shift: hg.shift, area: hg.area },
-    });
-    if (!exists) {
-      await prisma.hygieneCheck.create({
-        data: {
-          checkDate: hg.checkDate,
-          shift: hg.shift,
-          area: hg.area,
-          checkedById: qc1.id,
-          items: hg.items,
-          result: hg.result,
-          failItems: hg.failItems,
-          correctiveAction: hg.correctiveAction,
-        },
-      });
-    }
-  }
-  console.log(`✅ 위생점검 ${hygieneDefs.length}개`);
-
-  // ── 이물검출 관리 ──────────────────────────────────────────────────────
-  const foreignDefs = [
-    {
-      reportNo: 'FB-20260214-001', detectedAt: d('2026-02-14 14:30'),
-      lotNo: 'LOT-SAU001-2602141', prodCode: 'SAU-001',
-      detectionPoint: '금속검출기 #1 (MTL-001)',
-      foreignType: 'metal', size: '1.2mm', disposition: 'rework',
-      rootCause: '배합기 교반 날개 마모 조각',
-      correctiveAction: '교반 날개 교체 및 배합기 전수 점검 — 해당 LOT 재검사 후 출하',
-      affectedQty: 120, status: 'closed',
-    },
-    {
-      reportNo: 'FB-20260218-001', detectedAt: d('2026-02-18 11:00'),
-      lotNo: 'LOT-SRC003-2602181', prodCode: 'SRC-003',
-      detectionPoint: 'X-RAY 이물검출기 (XRY-001)',
-      foreignType: 'glass', size: '0.8mm', disposition: 'scrap',
-      rootCause: '유리병 파손 조각 혼입 (충전 공정)',
-      correctiveAction: '유리병 입고 검사 강화 — 해당 LOT 전량 폐기',
-      affectedQty: 50, status: 'closed',
-    },
-    {
-      reportNo: 'FB-20260220-001', detectedAt: d('2026-02-20 09:15'),
-      lotNo: 'LOT-RTE001-2602201', prodCode: 'RTE-001',
-      detectionPoint: '육안검사 (포장 전)',
-      foreignType: 'plastic', size: '3mm', disposition: 'rework',
-      rootCause: '포장재 절단 부스러기',
-      correctiveAction: '포장기 절단 칼날 점검 — 절단 부스러기 방지 가이드 설치',
-      affectedQty: 30, status: 'open',
-    },
-  ];
-
-  for (const fb of foreignDefs) {
-    const prod = prodMapFull[fb.prodCode];
-    await prisma.foreignBodyReport.upsert({
-      where: { reportNo: fb.reportNo },
-      update: {},
-      create: {
-        reportNo: fb.reportNo,
-        detectedAt: fb.detectedAt,
-        lotNo: fb.lotNo,
-        productId: prod?.id ?? null,
-        detectionPoint: fb.detectionPoint,
-        foreignType: fb.foreignType,
-        size: fb.size,
-        disposition: fb.disposition,
-        rootCause: fb.rootCause,
-        correctiveAction: fb.correctiveAction,
-        affectedQty: fb.affectedQty,
-        reportedById: qc1.id,
-        status: fb.status,
-      },
-    });
-  }
-  console.log(`✅ 이물검출 ${foreignDefs.length}개`);
-
-  console.log('\n🎉 전 메뉴 기본 데이터 입력 완료!');
-  console.log('   고객사 +5 / 원자재 +3 / 공통코드 10 / 인터페이스 10');
-  console.log('   수주 10 / 작업지시 10 / 생산로그 10 / 불량로그 10');
-  console.log('   검사기록 10 / NCR 10 / SPC 10 / 출하 10');
-  console.log('   재고 17 / 입출고이력 10 / 유지보수 10 / 설비로그 10 / LOT 10');
-  console.log('   --- 식품 전용 ---');
-  console.log(`   알레르기코드 ${allergenDefs.length} / 배합비 ${recipeDefs.length}`);
-  console.log(`   HACCP ${haccpDefs.length} / CCP모니터링 ${ccpMonDefs.length}`);
-  console.log(`   위생점검 ${hygieneDefs.length} / 이물검출 ${foreignDefs.length}`);
+  console.log('\n🎉 니즈푸드 전 메뉴 데모 데이터 입력 완료!');
+  console.log('');
+  console.log('  📊 입력 현황 (카테고리별 10개)');
+  console.log('  ─────────────────────────────────────────');
+  console.log('  공통코드 10 / 인터페이스장치 10 / 알레르기코드 10');
+  console.log('  수주 10 / 작업지시 10 / 생산로그 10 / 불량로그 10');
+  console.log('  검사기록 10 / NCR 10 / SPC측정 10');
+  console.log('  재고 10 / 입출고이력 10 / 출하 10');
+  console.log('  유지보수 10 / 설비가동로그 10 / LOT추적 10');
+  console.log('  배합비 10 / HACCP계획 10 / CCP모니터링 10');
+  console.log('  위생점검 10 / 이물검출 10');
 }
 
 main().catch(console.error).finally(() => prisma.$disconnect());

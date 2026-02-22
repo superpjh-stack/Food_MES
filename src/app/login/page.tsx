@@ -12,7 +12,7 @@ const QUICK_LOGINS = [
     label:    'Admin',
     sublabel: '시스템 관리자',
     username: 'admin',
-    password: 'admin1234!',
+    password: 'admin1234',
     icon:     Shield,
     gradient: 'from-red-500 to-rose-600',
     ring:     'ring-red-400',
@@ -21,8 +21,8 @@ const QUICK_LOGINS = [
   {
     label:    '관리자',
     sublabel: '생산 관리자',
-    username: 'manager1',
-    password: 'mgr1234!',
+    username: 'manager',
+    password: 'mgr1234',
     icon:     Zap,
     gradient: 'from-violet-500 to-purple-600',
     ring:     'ring-violet-400',
@@ -32,7 +32,7 @@ const QUICK_LOGINS = [
     label:    '작업자',
     sublabel: '현장 작업자',
     username: 'operator1',
-    password: 'oper1234!',
+    password: 'oper1234',
     icon:     User,
     gradient: 'from-blue-500 to-cyan-600',
     ring:     'ring-blue-400',
@@ -45,7 +45,7 @@ const QUICK_LOGINS = [
 export default function LoginPage() {
   const router = useRouter();
 
-  const [username,    setUsername]    = useState('');
+  const [username,    setUsername]    = useState('admin');
   const [password,    setPassword]    = useState('');
   const [showPw,      setShowPw]      = useState(false);
   const [error,       setError]       = useState('');
@@ -186,7 +186,7 @@ export default function LoginPage() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="admin"
-                autoComplete="username"
+                autoComplete="off"
                 required
                 aria-required="true"
                 className="w-full bg-slate-800 border border-slate-700 text-white placeholder-slate-500 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
@@ -301,7 +301,7 @@ export default function LoginPage() {
 
           {/* 계정 정보 힌트 */}
           <p className="text-slate-600 text-[11px] text-center mt-6">
-            데모 계정 비밀번호: admin1234! · mgr1234! · oper1234!
+            admin / admin1234 · manager / mgr1234 · operator1 / oper1234
           </p>
         </div>
       </div>
