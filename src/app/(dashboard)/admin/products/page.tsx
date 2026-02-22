@@ -14,15 +14,18 @@ interface Product {
 }
 
 const CATEGORIES = [
-  { value: 'brake',        label: '제동부품' },
-  { value: 'steering',     label: '조향부품' },
-  { value: 'fine_blanking',label: 'Fine Blanking' },
-  { value: 'assembly',     label: '조립완제품' },
-  { value: 'other',        label: '기타' },
+  { value: 'sauce',      label: '장류' },
+  { value: 'seasoning',  label: '소스류' },
+  { value: 'dressing',   label: '드레싱류' },
+  { value: 'ready_meal', label: '즉석식품' },
+  { value: 'beverage',   label: '음료류' },
+  { value: 'snack',      label: '과자류' },
+  { value: 'frozen',     label: '냉동식품' },
+  { value: 'other',      label: '기타' },
 ];
 
 const emptyForm = () => ({
-  code: '', name: '', category: 'brake', unit: 'EA',
+  code: '', name: '', category: 'sauce', unit: 'EA',
   customerId: '', drawingNo: '', stdCycleSec: '',
 });
 
@@ -149,7 +152,7 @@ export default function AdminProductsPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <Field label="품목코드" required disabled={modal === 'edit'}
-              value={form.code} onChange={(v) => setF('code', v)} placeholder="예: BRK-001" />
+              value={form.code} onChange={(v) => setF('code', v)} placeholder="예: SAU-001" />
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">단위</label>
               <select value={form.unit} onChange={(e) => setF('unit', e.target.value)}
@@ -180,7 +183,7 @@ export default function AdminProductsPage() {
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <Field label="도면번호" value={form.drawingNo} onChange={(v) => setF('drawingNo', v)} placeholder="예: DWG-BRK-001-A" />
+            <Field label="도면번호" value={form.drawingNo} onChange={(v) => setF('drawingNo', v)} placeholder="예: DWG-SAU-001-A" />
             <Field label="표준사이클(초)" type="number" value={form.stdCycleSec} onChange={(v) => setF('stdCycleSec', v)} placeholder="예: 45" />
           </div>
 
